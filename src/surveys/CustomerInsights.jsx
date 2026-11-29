@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { compareGroups, submissionDays } from './groupAnalytics.js';
+import { readPlan, resolvePlan } from './analysisPlan.js';
 import './customer-insights.css';
 
 function SubmissionTrend({ responses }) {
@@ -53,9 +54,10 @@ function GroupResults({ rows, target }) {
   );
 }
 
-export default function CustomerInsights({ questions, responses, answers }) {
-  const [basisId, setBasisId] = useState('');
-  const [targetId, setTargetId] = useState('');
+export default function CustomerInsights({ questions, responses, answers, ownerId, surveyId }) {
+  const [initialPlan] = useState(() => resolvePlan(questions, readPlan(ownerId, surveyId)));
+  const [basisId, setBasisId] = useState(initialPlan?.basisId ?? '');
+  const [targetId, setTargetId] = useState(initialPlan?.targetId ?? '');
   const choices = questions.filter(question => ['single', 'multiple'].includes(question.type));
   const basis = choices.find(question => question.id === basisId) ?? choices[0];
   const targets = questions.filter(question => question.id !== basis?.id);
