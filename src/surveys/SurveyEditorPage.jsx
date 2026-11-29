@@ -5,6 +5,8 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import { supabase } from '../lib/supabase.js';
 import { getSurveyPublishError } from './surveyValidation.js';
 import SurveyShareLink from './SurveyShareLink.jsx';
+import AnalysisPlanner from './AnalysisPlanner.jsx';
+import { readPlan, rememberPlan, resolvePlan } from './analysisPlan.js';
 import './surveys.css';
 
 const statusLabels = { draft: '임시 저장', published: '발행됨' };
@@ -15,8 +17,8 @@ const createId = () => globalThis.crypto?.randomUUID?.() ?? 'xxxxxxxx-xxxx-4xxx-
   return (char === 'x' ? random : (random & 0x3) | 0x8).toString(16);
 });
 const createQuestion = () => ({ id: createId(), prompt: '', type: 'single', required: true, options: ['선택지 1', '선택지 2'] });
-const draftSnapshot = (title, description, questions) => JSON.stringify({
-  title, description,
+const draftSnapshot = (title, description, questions, plan = null) => JSON.stringify({
+  title, description, plan,
   questions: questions.map(({ id, prompt, type, required, options }) => ({ id, prompt, type, required, options })),
 });
 
@@ -43,7 +45,10 @@ export default function SurveyEditorPage() {
   const [feedback, setFeedback] = useState('');
   const [savedDraft, setSavedDraft] = useState(null);
   const [responseCount, setResponseCount] = useState(0);
-  const hasUnsavedChanges = savedDraft !== null && draftSnapshot(title, description, questions) !== savedDraft;
+  const [selectedPlan, setSelectedPlan] = useState(null);
+  const [planWarning, setPlanWarning] = useState('');
+  const plan = resolvePlan(questions, selectedPlan);
+  const hasUnsavedChanges = savedDraft !== null && draftSnapshot(title, description, questions, plan) !== savedDraft;
   const questionsLocked = responseCount === null || responseCount > 0;
   const blocker = useBlocker(({ currentLocation, nextLocation }) =>
     hasUnsavedChanges && !skipNextBlockRef.current && currentLocation.pathname !== nextLocation.pathname);
@@ -67,6 +72,7 @@ export default function SurveyEditorPage() {
   useEffect(() => {
     surveyIdRef.current = routeSurveyId ?? null;
     skipNextBlockRef.current = false;
+    setSelectedPlan(null);
     if (!routeSurveyId) {
       const initialQuestions = [createQuestion()];
       setTitle(''); setDescription(''); setQuestions(initialQuestions); setStatus('draft'); setResponseCount(0);
@@ -99,7 +105,9 @@ export default function SurveyEditorPage() {
         const loadedQuestions = (questionResult.data ?? []).map((question) => ({ ...question, options: Array.isArray(question.options) ? question.options : [] }));
         setTitle(survey.title ?? ''); setDescription(survey.description ?? ''); setStatus(survey.status ?? 'draft');
         setQuestions(loadedQuestions);
-        setSavedDraft(draftSnapshot(survey.title ?? '', survey.description ?? '', loadedQuestions));
+        const initialPlan = resolvePlan(loadedQuestions, readPlan(user.id, routeSurveyId));
+        setSelectedPlan(initialPlan);
+        setSavedDraft(draftSnapshot(survey.title ?? '', survey.description ?? '', loadedQuestions, initialPlan));
         setResponseCount(responseResult.error ? null : responseResult.count ?? 0);
         if (responseResult.error) setPageError('응답 여부를 확인하지 못해 질문 구조 편집을 제한합니다. 다시 열어 확인해 주세요.');
       }
@@ -130,7 +138,9 @@ export default function SurveyEditorPage() {
       });
       if (saveError) throw saveError;
       surveyIdRef.current = id;
-      setSavedDraft(draftSnapshot(title, description, questions));
+      const stored = rememberPlan(user.id, id, plan);
+      setPlanWarning(stored ? '' : '설문은 저장됐지만 브라우저에 기본 비교 설정을 기억하지 못했어요.');
+      setSavedDraft(draftSnapshot(title, description, questions, plan));
 
       if (!routeSurveyId) {
         skipNextBlockRef.current = true;
@@ -145,7 +155,7 @@ export default function SurveyEditorPage() {
       } else setPageError(error?.message || '저장하지 못했어요. 질문 저장용 Supabase migration 적용 여부를 확인해 주세요.');
       return null;
     } finally { setSaving(false); }
-  }, [description, navigate, questions, routeSurveyId, title, user?.id]);
+  }, [description, navigate, plan, questions, routeSurveyId, title, user?.id]);
 
   const changePublication = async () => {
     if (status !== 'published') {
@@ -172,6 +182,18 @@ export default function SurveyEditorPage() {
 
   // ID에 해당하는 질문만 변경해 나머지 질문 상태를 유지합니다.
   const updateQuestion = (id, changes) => setQuestions((current) => current.map((question) => question.id === id ? { ...question, ...changes } : question));
+  const addAnalysisExample = () => {
+    const [basis, target] = [
+      { prompt: '방문 유형은 무엇인가요?', options: ['첫 방문', '재방문'] },
+      { prompt: '이번 방문에 얼마나 만족하셨나요?', options: ['만족', '보통', '불만족'] },
+    ].map(example => ({ ...createQuestion(), ...example }));
+    const first = questions[0];
+    const hasOnlyPlaceholder = !routeSurveyId && questions.length === 1 && first.prompt === ''
+      && first.type === 'single' && first.required && first.options.length === 2
+      && first.options[0] === '선택지 1' && first.options[1] === '선택지 2';
+    setQuestions(hasOnlyPlaceholder ? [basis, target] : [...questions, basis, target]);
+    setSelectedPlan({ basisId: basis.id, targetId: target.id });
+  };
   const isBusy = saving || publishing;
 
   if (loading) return <div className="survey-loading survey-editor-loading" role="status"><LoaderCircle className="survey-spinner" size={23} /> 설문을 불러오고 있어요…</div>;
@@ -188,6 +210,8 @@ export default function SurveyEditorPage() {
         </div>
       </div>
       {pageError && <Notice>{pageError}</Notice>}{feedback && <Notice tone="success">{feedback}</Notice>}
+      {planWarning && <Notice>{planWarning}</Notice>}
+      {selectedPlan && !plan && <Notice tone="info">질문 구성이 바뀌었어요. 기본 비교를 사용하려면 분류 질문과 비교 질문을 다시 선택하세요.</Notice>}
       {hasUnsavedChanges && <Notice tone="info">저장하지 않은 변경사항이 있어요. 화면을 떠나기 전에 저장해 주세요.</Notice>}
       {questionsLocked && <Notice tone="info">{responseCount === null ? '응답 여부를 확인할 수 없어' : `응답 ${responseCount}건이 있어`} 질문 내용·유형·선택지와 필수 설정은 변경할 수 없어요. 질문 순서와 설문 제목·설명은 수정할 수 있습니다.</Notice>}
       {status === 'published' && <Notice tone="info">응답을 받을 수 있는 공개 설문이에요. 아래 링크를 공유하세요.</Notice>}
@@ -212,6 +236,7 @@ export default function SurveyEditorPage() {
               {question.type !== 'text' && <div className="survey-options-editor"><span className="survey-field-label">선택지</span>{(question.options ?? []).map((option, optionIndex) => <div className="survey-option-row" key={`${question.id}-option-${optionIndex}`}><span className={question.type === 'single' ? 'survey-option-control survey-option-radio' : 'survey-option-control'} aria-hidden="true" /><input className="survey-text-input" aria-label={`${index + 1}번 질문 선택지 ${optionIndex + 1}`} value={option} disabled={questionsLocked} maxLength={120} onChange={(event) => updateQuestion(question.id, { options: question.options.map((item, i) => i === optionIndex ? event.target.value : item) })} placeholder={`선택지 ${optionIndex + 1}`} /><button className="survey-icon-action survey-delete-action" type="button" disabled={questionsLocked} onClick={() => updateQuestion(question.id, { options: question.options.filter((_, i) => i !== optionIndex) })} aria-label={`선택지 ${optionIndex + 1} 삭제`}><X size={15} /></button></div>)}<button className="survey-add-option" type="button" disabled={questionsLocked} onClick={() => updateQuestion(question.id, { options: [...(question.options ?? []), ''] })}><Plus size={14} />선택지 추가</button></div>}
             </article>)}</div>
             <button className="survey-add-question-bottom" type="button" disabled={questionsLocked} onClick={() => setQuestions((current) => [...current, createQuestion()])}><Plus size={17} />질문 추가하기</button>
+            <AnalysisPlanner questions={questions} plan={plan} onChange={setSelectedPlan} locked={questionsLocked} onAddExample={addAnalysisExample} />
           </div>
           <aside className="survey-editor-aside"><div className="survey-editor-card survey-publish-card"><span className="survey-aside-kicker">저장 상태</span><span className={`survey-status survey-status-${status}`}><span />{statusLabels[status]}</span><p>{status === 'published' ? '발행된 설문이에요. 질문 저장 시 응답 이력을 보호합니다.' : '임시 저장한 설문은 나만 볼 수 있어요.'}</p><button className="survey-button survey-button-primary survey-full-button" type="button" onClick={saveSurvey} disabled={isBusy}><Save size={16} />{saving ? '저장 중…' : '변경 내용 저장'}</button><Link className="survey-back-link survey-aside-back" to="/surveys"><ArrowLeft size={14} />목록으로 돌아가기</Link>{status === 'published' && routeSurveyId && <Link className="survey-back-link survey-aside-back" to={`/surveys/${routeSurveyId}/responses`}><ArrowRight size={14} />응답 결과 보기</Link>}</div>
             <div className="survey-tip-card"><CircleHelp size={17} /><div><strong>응답이 있는 설문</strong><p>응답이 제출된 뒤에는 질문 내용과 선택지를 바꿀 수 없어요. 새 질문지로 운영하려면 새 설문을 만들어 주세요.</p></div></div>
