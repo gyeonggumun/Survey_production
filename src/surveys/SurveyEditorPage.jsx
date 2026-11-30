@@ -7,6 +7,7 @@ import { getSurveyPublishError } from './surveyValidation.js';
 import SurveyShareLink from './SurveyShareLink.jsx';
 import AnalysisPlanner from './AnalysisPlanner.jsx';
 import { readPlan, rememberPlan, resolvePlan } from './analysisPlan.js';
+import { clearEditorDraft, editorDraftKey, readEditorDraft, storeEditorDraft } from './editorDraft.js';
 import './surveys.css';
 
 const statusLabels = { draft: '임시 저장', published: '발행됨' };
@@ -47,21 +48,29 @@ export default function SurveyEditorPage() {
   const [responseCount, setResponseCount] = useState(0);
   const [selectedPlan, setSelectedPlan] = useState(null);
   const [planWarning, setPlanWarning] = useState('');
+  const key = editorDraftKey(user?.id, routeSurveyId);
+  const [loadedKey, setLoadedKey] = useState(null);
+  const [localSaveTime, setLocalSaveTime] = useState(null);
+  const [serverSaveTime, setServerSaveTime] = useState(null);
+  const [storageFailed, setStorageFailed] = useState(false);
+  const lastLocal = useRef(null);
   const plan = resolvePlan(questions, selectedPlan);
-  const hasUnsavedChanges = savedDraft !== null && draftSnapshot(title, description, questions, plan) !== savedDraft;
+  const snapshot = draftSnapshot(title, description, questions, plan);
+  const hasUnsavedChanges = savedDraft !== null && snapshot !== savedDraft;
+  const needsLeaveWarning = hasUnsavedChanges && (storageFailed || lastLocal.current !== snapshot);
   const questionsLocked = responseCount === null || responseCount > 0;
   const blocker = useBlocker(({ currentLocation, nextLocation }) =>
-    hasUnsavedChanges && !skipNextBlockRef.current && currentLocation.pathname !== nextLocation.pathname);
+    needsLeaveWarning && !skipNextBlockRef.current && currentLocation.pathname !== nextLocation.pathname);
 
   useEffect(() => {
     const warnBeforeLeave = (event) => {
-      if (!hasUnsavedChanges) return;
+      if (!needsLeaveWarning) return;
       event.preventDefault();
       event.returnValue = '';
     };
     window.addEventListener('beforeunload', warnBeforeLeave);
     return () => window.removeEventListener('beforeunload', warnBeforeLeave);
-  }, [hasUnsavedChanges]);
+  }, [needsLeaveWarning]);
 
   useEffect(() => {
     if (blocker.state !== 'blocked') return;
@@ -69,15 +78,40 @@ export default function SurveyEditorPage() {
     else blocker.reset();
   }, [blocker]);
 
+  const applySnapshot = useCallback((draft) => {
+    setTitle(draft.title); setDescription(draft.description);
+    setQuestions(draft.questions); setSelectedPlan(draft.plan);
+  }, []);
+
   useEffect(() => {
     surveyIdRef.current = routeSurveyId ?? null;
     skipNextBlockRef.current = false;
-    setSelectedPlan(null);
+    setLoadedKey(null); setStorageFailed(false); setLocalSaveTime(null); setServerSaveTime(null);
+    setFeedback(''); lastLocal.current = null;
+    function initialize(base, locked = false) {
+      const cached = key && readEditorDraft(key);
+      const current = JSON.parse(base);
+      const compatible = cached && (!routeSurveyId || cached.base === base);
+      if (compatible) {
+        const draft = cached.draft;
+        if (locked) {
+          const order = new Map(draft.questions.map((q, i) => [q.id, i]));
+          draft.questions = [...current.questions].sort((a, b) =>
+            (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
+        }
+        applySnapshot(draft); lastLocal.current = cached.snapshot;
+        setLocalSaveTime(cached.at); setFeedback('이 브라우저에 임시 저장한 편집 내용을 복원했어요.');
+      } else {
+        applySnapshot(current);
+        if (cached) setFeedback('서버의 설문이 변경되어 최신 저장본을 열었어요.');
+      }
+      setSavedDraft(compatible && !routeSurveyId ? cached.base : base);
+      setLoadedKey(key);
+    }
     if (!routeSurveyId) {
       const initialQuestions = [createQuestion()];
-      setTitle(''); setDescription(''); setQuestions(initialQuestions); setStatus('draft'); setResponseCount(0);
-      setSavedDraft(draftSnapshot('', '', initialQuestions));
-      setPageError(''); setFeedback(''); setLoading(false);
+      initialize(draftSnapshot('', '', initialQuestions));
+      setStatus('draft'); setResponseCount(0); setPageError(''); setLoading(false);
       return undefined;
     }
     // 화면 이동 후 이전 조회 결과가 상태를 덮어쓰지 않도록 활성 여부를 확인합니다.
@@ -89,7 +123,7 @@ export default function SurveyEditorPage() {
       setLoading(true); setPageError('');
       // 소유자 조건을 조회에 포함해 본인 설문만 편집기에 불러옵니다.
       const { data: survey, error: surveyError } = await supabase.from('surveys')
-        .select('id, title, description, status').eq('id', routeSurveyId).eq('owner_id', user.id).maybeSingle();
+        .select('id, title, description, status, updated_at').eq('id', routeSurveyId).eq('owner_id', user.id).maybeSingle();
       if (!active) return;
       if (surveyError || !survey) {
         setPageError(surveyError?.message || '설문을 찾을 수 없거나 열람 권한이 없어요.'); setLoading(false); return;
@@ -103,11 +137,10 @@ export default function SurveyEditorPage() {
       if (questionResult.error) setPageError(questionResult.error.message || '질문을 불러오지 못했어요.');
       else {
         const loadedQuestions = (questionResult.data ?? []).map((question) => ({ ...question, options: Array.isArray(question.options) ? question.options : [] }));
-        setTitle(survey.title ?? ''); setDescription(survey.description ?? ''); setStatus(survey.status ?? 'draft');
-        setQuestions(loadedQuestions);
+        setStatus(survey.status ?? 'draft'); setServerSaveTime(survey.updated_at);
         const initialPlan = resolvePlan(loadedQuestions, readPlan(user.id, routeSurveyId));
-        setSelectedPlan(initialPlan);
-        setSavedDraft(draftSnapshot(survey.title ?? '', survey.description ?? '', loadedQuestions, initialPlan));
+        initialize(draftSnapshot(survey.title ?? '', survey.description ?? '', loadedQuestions, initialPlan),
+          Boolean(responseResult.error || responseResult.count > 0));
         setResponseCount(responseResult.error ? null : responseResult.count ?? 0);
         if (responseResult.error) setPageError('응답 여부를 확인하지 못해 질문 구조 편집을 제한합니다. 다시 열어 확인해 주세요.');
       }
@@ -115,7 +148,20 @@ export default function SurveyEditorPage() {
     }
     loadSurvey();
     return () => { active = false; };
-  }, [routeSurveyId, user?.id]);
+  }, [routeSurveyId, user?.id, key, applySnapshot]);
+
+  useEffect(() => {
+    if (!key || loadedKey !== key || savedDraft === null) return;
+    if (snapshot === savedDraft) {
+      if (lastLocal.current) clearEditorDraft(key, lastLocal.current);
+      lastLocal.current = null; setStorageFailed(false); setLocalSaveTime(null);
+    } else if (lastLocal.current !== snapshot) {
+      const at = Date.now();
+      const stored = storeEditorDraft(key, { snapshot, base: savedDraft, at });
+      setStorageFailed(!stored);
+      if (stored) { lastLocal.current = snapshot; setLocalSaveTime(at); }
+    }
+  }, [snapshot, savedDraft, loadedKey, key]);
 
   const saveSurvey = useCallback(async () => {
     if (!supabase || !user?.id) { setPageError('Supabase 연결 또는 로그인 정보를 확인해 주세요.'); return null; }
@@ -141,6 +187,8 @@ export default function SurveyEditorPage() {
       const stored = rememberPlan(user.id, id, plan);
       setPlanWarning(stored ? '' : '설문은 저장됐지만 브라우저에 기본 비교 설정을 기억하지 못했어요.');
       setSavedDraft(draftSnapshot(title, description, questions, plan));
+      clearEditorDraft(key, snapshot);
+      setServerSaveTime(Date.now());
 
       if (!routeSurveyId) {
         skipNextBlockRef.current = true;
@@ -155,7 +203,7 @@ export default function SurveyEditorPage() {
       } else setPageError(error?.message || '저장하지 못했어요. 질문 저장용 Supabase migration 적용 여부를 확인해 주세요.');
       return null;
     } finally { setSaving(false); }
-  }, [description, navigate, plan, questions, routeSurveyId, title, user?.id]);
+  }, [description, navigate, plan, questions, routeSurveyId, title, user?.id, key, snapshot]);
 
   const changePublication = async () => {
     if (status !== 'published') {
@@ -212,11 +260,18 @@ export default function SurveyEditorPage() {
       {pageError && <Notice>{pageError}</Notice>}{feedback && <Notice tone="success">{feedback}</Notice>}
       {planWarning && <Notice>{planWarning}</Notice>}
       {selectedPlan && !plan && <Notice tone="info">질문 구성이 바뀌었어요. 기본 비교를 사용하려면 분류 질문과 비교 질문을 다시 선택하세요.</Notice>}
-      {hasUnsavedChanges && <Notice tone="info">저장하지 않은 변경사항이 있어요. 화면을 떠나기 전에 저장해 주세요.</Notice>}
+      {hasUnsavedChanges && <div className="survey-notice survey-notice-info">
+        {storageFailed ? '이 브라우저에 임시 저장할 수 없어요. 나가기 전에 변경 내용을 저장해 주세요.' :
+          localSaveTime ? `이 브라우저에 자동 임시 저장됨 · ${new Date(localSaveTime).toLocaleString('ko-KR')}. 서버에 반영하려면 변경 내용을 저장해 주세요.` : '임시 저장 중…'}
+        {' '}<button className="survey-button survey-button-secondary" type="button" disabled={isBusy} onClick={() => {
+          if (window.confirm('편집 중인 변경사항을 버릴까요?')) { applySnapshot(JSON.parse(savedDraft)); setFeedback(''); }
+        }}>변경사항 버리기</button>
+      </div>}
+      {!hasUnsavedChanges && serverSaveTime && <Notice tone="info">마지막 서버 저장 · {new Date(serverSaveTime).toLocaleString('ko-KR')}</Notice>}
       {questionsLocked && <Notice tone="info">{responseCount === null ? '응답 여부를 확인할 수 없어' : `응답 ${responseCount}건이 있어`} 질문 내용·유형·선택지와 필수 설정은 변경할 수 없어요. 질문 순서와 설문 제목·설명은 수정할 수 있습니다.</Notice>}
       {status === 'published' && <Notice tone="info">응답을 받을 수 있는 공개 설문이에요. 아래 링크를 공유하세요.</Notice>}
       {previewMode ? <div className="survey-live-preview-wrap"><div className="survey-live-preview-heading"><Eye size={17} /><span>응답자 미리보기</span></div><article className="survey-live-preview"><div className="survey-preview-brand"><img className="survey-preview-mark" src="/moa-logo.svg" alt="" />모아 설문</div><h2>{title || '설문 제목을 입력해 주세요'}</h2>{description && <p className="survey-preview-description">{description}</p>}{questions.map((question, index) => <section className="survey-preview-question" key={question.id}><h3>{index + 1}. {question.prompt || '질문 내용을 입력해 주세요'}{question.required && <span className="survey-required-mark">필수</span>}</h3>{question.type === 'text' ? <textarea disabled rows={3} placeholder="답변을 입력해 주세요" /> : (question.options ?? []).map((option, optionIndex) => <div className="survey-preview-option" key={`${question.id}-${optionIndex}`}><span className={question.type === 'single' ? 'survey-option-control survey-option-radio' : 'survey-option-control'} />{option}</div>)}</section>)}<button className="survey-button survey-button-primary survey-preview-submit" type="button" disabled>미리보기 · 제출 불가</button></article></div> : (
-        <div className="survey-editor-layout">
+        <div className="survey-editor-layout" inert={isBusy ? '' : undefined}>
           <div className="survey-editor-main">
             {status === 'published' && routeSurveyId && <SurveyShareLink surveyId={routeSurveyId} />}
             <div className="survey-editor-card survey-details-card"><div className="survey-card-heading"><span className="survey-step-number">01</span><div><h2>설문 기본 정보</h2><p>응답자가 보게 될 제목과 안내를 입력해요.</p></div></div>
