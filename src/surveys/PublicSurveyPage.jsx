@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { CheckCircle2, LoaderCircle, Send } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase.js';
+import { restoreResponseDraft, saveResponseDraft } from './responseDraft.js';
 import './surveys.css';
 import './public-survey.css';
 
@@ -17,6 +18,10 @@ function errorMessage(error) {
 
 export default function PublicSurveyPage() {
   const { surveyId } = useParams();
+  return <PublicSurveyForm key={surveyId} surveyId={surveyId} />;
+}
+
+function PublicSurveyForm({ surveyId }) {
   const [survey, setSurvey] = useState(null);
   const [questions, setQuestions] = useState([]);
   const [answers, setAnswers] = useState({});
@@ -24,6 +29,8 @@ export default function PublicSurveyPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const [restored, setRestored] = useState(false);
+  const [storageFailed, setStorageFailed] = useState(false);
 
   useEffect(() => {
     // URL이 바뀌거나 화면을 벗어난 뒤 오래된 조회 결과가 반영되지 않게 합니다.
@@ -71,10 +78,9 @@ export default function PublicSurveyPage() {
         const loadedQuestions = questionRows ?? [];
         setSurvey(surveyData);
         setQuestions(loadedQuestions);
-        setAnswers(Object.fromEntries(loadedQuestions.map((question) => [
-          question.id,
-          question.type === 'multiple' ? [] : '',
-        ])));
+        const recovered = restoreResponseDraft(surveyId, loadedQuestions);
+        setAnswers(recovered);
+        setRestored(Object.values(recovered).some(value => value.length > 0));
       }
       setLoading(false);
     }
@@ -84,20 +90,17 @@ export default function PublicSurveyPage() {
   }, [surveyId]);
 
   const setAnswer = (questionId, value) => {
-    setAnswers((current) => ({ ...current, [questionId]: value }));
+    const next = { ...answers, [questionId]: value };
+    setAnswers(next);
+    setStorageFailed(!saveResponseDraft(surveyId, questions, next));
   };
 
   // 복수 선택 항목은 이미 선택했으면 제거하고, 아니면 목록에 추가합니다.
   const toggleMultipleAnswer = (questionId, option) => {
-    setAnswers((current) => {
-      const selected = Array.isArray(current[questionId]) ? current[questionId] : [];
-      return {
-        ...current,
-        [questionId]: selected.includes(option)
-          ? selected.filter((item) => item !== option)
-          : [...selected, option],
-      };
-    });
+    const selected = answers[questionId] ?? [];
+    setAnswer(questionId, selected.includes(option)
+      ? selected.filter(item => item !== option)
+      : [...selected, option]);
   };
 
   const submit = async (event) => {
@@ -140,6 +143,7 @@ export default function PublicSurveyPage() {
         setError(errorMessage(submitError));
         return;
       }
+      saveResponseDraft(surveyId, [], {});
       setSubmitted(true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch {
@@ -187,6 +191,8 @@ export default function PublicSurveyPage() {
         <h1>{survey.title}</h1>
         {survey.description && <p className="public-survey-description">{survey.description}</p>}
         <div className="public-survey-meta">질문 {questions.length}개 <span>·</span> 필수 질문에 답한 뒤 제출해 주세요.</div>
+        <p className="public-survey-meta">{storageFailed ? '이 탭에 답변을 임시 저장할 수 없어요. 제출할 때까지 화면을 열어 두세요.' :
+          restored ? '이 탭에서 작성하던 답변을 복원했어요.' : '같은 탭에서 새로고침해도 작성 중인 답변을 이어갈 수 있어요.'}</p>
 
         <form onSubmit={submit} noValidate>
           {questions.map((question, index) => (
