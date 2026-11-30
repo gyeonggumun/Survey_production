@@ -176,17 +176,20 @@ export default function SurveyEditorPage() {
         options: question.type === 'text' ? [] : (question.options ?? []).map((option) => option.trim()),
       }));
       // 설문 정보와 질문을 하나의 DB 트랜잭션에서 저장합니다.
+      const storedTitle = title.trim() || '제목 없는 설문';
+      const storedDescription = description.trim();
       const { data: id, error: saveError } = await supabase.rpc('save_survey', {
         p_survey_id: surveyIdRef.current,
-        p_title: title,
-        p_description: description,
+        p_title: storedTitle,
+        p_description: storedDescription,
         p_questions: payload,
       });
       if (saveError) throw saveError;
       surveyIdRef.current = id;
       const stored = rememberPlan(user.id, id, plan);
       setPlanWarning(stored ? '' : '설문은 저장됐지만 브라우저에 기본 비교 설정을 기억하지 못했어요.');
-      setSavedDraft(draftSnapshot(title, description, questions, plan));
+      applySnapshot({ title: storedTitle, description: storedDescription, questions: payload, plan });
+      setSavedDraft(draftSnapshot(storedTitle, storedDescription, payload, plan));
       clearEditorDraft(key, snapshot);
       setServerSaveTime(Date.now());
 
@@ -203,7 +206,7 @@ export default function SurveyEditorPage() {
       } else setPageError(error?.message || '저장하지 못했어요. 질문 저장용 Supabase migration 적용 여부를 확인해 주세요.');
       return null;
     } finally { setSaving(false); }
-  }, [description, navigate, plan, questions, routeSurveyId, title, user?.id, key, snapshot]);
+  }, [description, navigate, plan, questions, routeSurveyId, title, user?.id, key, snapshot, applySnapshot]);
 
   const changePublication = async () => {
     if (status !== 'published') {
