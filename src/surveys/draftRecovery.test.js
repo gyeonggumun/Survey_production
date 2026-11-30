@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { clearEditorDraft, editorDraftKey, readEditorDraft, storeEditorDraft } from './editorDraft.js';
+import { restoreResponseDraft, saveResponseDraft } from './responseDraft.js';
+
+function useStorage(t, name) {
+  const data = new Map();
+  const previous = Object.getOwnPropertyDescriptor(globalThis, name);
+  Object.defineProperty(globalThis, name, { configurable: true, value: {
+    getItem: key => data.get(key) ?? null,
+    setItem: (key, value) => data.set(key, value),
+    removeItem: key => data.delete(key),
+  } });
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, name, previous);
+    else delete globalThis[name];
+  });
+}
+
+test('편집 초안은 계정과 설문별로 복구하고 저장한 버전만 지운다', t => {
+  useStorage(t, 'localStorage');
+  const key = editorDraftKey('alice', null);
+  const base = JSON.stringify({ title: '', description: '', questions: [], plan: null });
+  const snapshot = JSON.stringify({ ...JSON.parse(base), title: '고객 만족도' });
+  assert.equal(storeEditorDraft(key, { base, snapshot, at: 123 }), true);
+  assert.equal(readEditorDraft(editorDraftKey('bob', null)), null);
+  assert.equal(readEditorDraft(editorDraftKey('alice', 'existing')), null);
+  clearEditorDraft(key, base);
+  assert.equal(readEditorDraft(key).draft.title, '고객 만족도');
+  clearEditorDraft(key, snapshot);
+  assert.equal(readEditorDraft(key), null);
+});
+
+test('응답은 현재 질문과 선택지에 맞게 복구하고 제출 후 비운다', t => {
+  useStorage(t, 'sessionStorage');
+  const questions = [
+    { id: '1', type: 'text', prompt: '의견' },
+    { id: '2', type: 'single', prompt: '방문 이유', options: ['A', 'B'] },
+    { id: '3', type: 'multiple', prompt: '관심 분야', options: ['C', 'D'] },
+  ];
+  const answers = { 1: '좋아요', 2: 'A', 3: ['C', 'D'] };
+  const empty = { 1: '', 2: '', 3: [] };
+  assert.equal(saveResponseDraft('first', questions, answers), true);
+  assert.deepEqual(restoreResponseDraft('first', questions), answers);
+  assert.deepEqual(restoreResponseDraft('second', questions), empty);
+  assert.deepEqual(restoreResponseDraft('first', [
+    { ...questions[0], prompt: '새 질문' }, { ...questions[1], options: ['B'] },
+    { ...questions[2], options: ['C'] },
+  ]), { 1: '', 2: '', 3: ['C'] });
+  saveResponseDraft('first', [], {});
+  assert.deepEqual(restoreResponseDraft('first', questions), empty);
+});
