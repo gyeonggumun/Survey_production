@@ -3,6 +3,7 @@ import { CheckCircle2, LoaderCircle, Send } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase.js';
 import { restoreResponseDraft, saveResponseDraft } from './responseDraft.js';
+import { getRequiredProgress } from './requiredProgress.js';
 import './surveys.css';
 import './public-survey.css';
 
@@ -37,6 +38,7 @@ function PublicSurveyForm({ surveyId }) {
   const [closed, setClosed] = useState(false);
   const [restored, setRestored] = useState(false);
   const [storageFailed, setStorageFailed] = useState(false);
+  const { total, completed, missingIds } = getRequiredProgress(questions, answers);
 
   useEffect(() => {
     // URL이 바뀌거나 화면을 벗어난 뒤 오래된 조회 결과가 반영되지 않게 합니다.
@@ -122,11 +124,7 @@ function PublicSurveyForm({ surveyId }) {
     setError('');
 
     // 필수 질문이 비어 있으면 제출 전에 알려주고 해당 질문으로 포커스를 이동합니다.
-    const missingRequired = questions.find((question) => {
-      if (!question.required) return false;
-      const value = answers[question.id];
-      return Array.isArray(value) ? value.length === 0 : !String(value ?? '').trim();
-    });
+    const missingRequired = questions.find(question => missingIds.has(question.id));
     if (missingRequired) {
       setError(`“${missingRequired.prompt}”은(는) 필수 질문이에요.`);
       document.getElementById(`public-question-${missingRequired.id}`)?.focus();
@@ -215,7 +213,11 @@ function PublicSurveyForm({ surveyId }) {
         <span className="survey-eyebrow">SURVEY</span>
         <h1>{survey.title}</h1>
         {survey.description && <p className="public-survey-description">{survey.description}</p>}
-        <div className="public-survey-meta">질문 {questions.length}개 <span>·</span> 필수 질문에 답한 뒤 제출해 주세요.</div>
+        <div className="public-survey-progress">
+          <span>전체 질문 {questions.length}개</span>
+          <strong role="status">{total ? `필수 ${total}개 중 ${completed}개 완료` : '모두 선택 질문'}</strong>
+          {total > 0 && <progress value={completed} max={total} aria-label="필수 질문 완료 수" />}
+        </div>
         <p className="public-survey-meta">{storageFailed ? '이 탭에 답변을 임시 저장할 수 없어요. 제출할 때까지 화면을 열어 두세요.' :
           restored ? '이 탭에서 작성하던 답변을 복원했어요.' : '같은 탭에서 새로고침해도 작성 중인 답변을 이어갈 수 있어요.'}</p>
 
