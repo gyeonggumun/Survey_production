@@ -243,7 +243,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .text-link { display: inline-flex; align-items: center; gap: 5px; color: #348365; font-size: 10px; font-weight: 700; transition: color .15s ease; }
 .library-count { color: #a0aaa5; font-size: 10px; }
 .library-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 19px 0 8px; }
-.filter-tabs { display: flex; align-items: center; gap: 4px; }
+.filter-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .filter-tab { display: inline-flex; align-items: center; gap: 6px; min-height: 29px; padding: 0 9px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: #87938c; cursor: pointer; font-size: 9px; font-weight: 600; white-space: nowrap; }
 .filter-tab span { color: #aab3ae; font-size: 8px; }
 .filter-tab:hover { background: #f6f8f6; color: #4c7762; }
@@ -274,6 +274,8 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .status-badge > span { width: 5px; height: 5px; border-radius: 50%; }
 .status-live { background: #eff8f1; color: #5a9a6e; }
 .status-live > span { background: #66b77b; }
+.status-closed, .survey-status.survey-status-closed { color: #775319; background: #fbf2de; }
+.status-closed > span, .survey-status.survey-status-closed > span { background: #947338; }
 .status-draft { background: #f4f5f4; color: #909a94; }
 .status-draft > span { background: #aeb8b2; }
 .survey-open-link { display: grid; width: 27px; height: 27px; place-items: center; border-radius: 7px; color: #a2ada6; transition: background .15s ease, color .15s ease; }

@@ -24,7 +24,7 @@ import CustomerInsights from './CustomerInsights.jsx';
 import './surveys.css';
 import './results.css';
 
-const statusLabels = { draft: '임시 저장', published: '발행됨' };
+import { statusLabels } from './surveyStatus.js';
 const RESPONSES_PER_PAGE = 20;
 
 function errorText(error, fallback) {
@@ -135,7 +135,7 @@ export function SurveyListPage() {
       <div className="survey-list-panel">
         <div className="survey-list-tools">
           <div className="survey-filter-group" role="group" aria-label="설문 상태 필터">
-            {[['all', '전체'], ['draft', '임시 저장'], ['published', '발행됨']].map(([value, label]) => (
+            {Object.entries({ all: '전체', ...statusLabels }).map(([value, label]) => (
               <button key={value} className={filter === value ? 'survey-filter survey-filter-active' : 'survey-filter'} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>
             ))}
           </div>
@@ -239,7 +239,7 @@ export function SurveyPreviewPage() {
           {survey.owner_id === user?.id && <Link className="survey-button survey-button-primary" to={`/surveys/${survey.id}/edit`}>편집하기<ArrowRight size={16} /></Link>}
         </div>
       </div>
-      {survey.status === 'published' && survey.owner_id === user?.id && <SurveyShareLink surveyId={survey.id} />}
+      {survey.status !== 'draft' && survey.owner_id === user?.id && <SurveyShareLink surveyId={survey.id} closed={survey.status === 'closed'} />}
       <SurveyLivePreview title={survey.title} description={survey.description} questions={questions} />
     </section>
   );
@@ -409,7 +409,7 @@ export function ResultsIndexPage() {
       {error && <DatabaseNotice>{error}</DatabaseNotice>}
       {loading ? <div className="survey-loading" role="status"><LoaderCircle className="survey-spinner" size={22} /> 설문을 불러오고 있어요…</div> : surveys.length ? (
         <div className="survey-list-panel survey-results-survey-list">
-          {surveys.map((survey) => <Link className="survey-list-item" to={`/results/${survey.id}`} key={survey.id}><span className="survey-list-icon"><FileText size={19} /></span><span className="survey-list-copy"><strong className="survey-list-title">{survey.title || '제목 없는 설문'}</strong><span className="survey-list-description">{survey.status === 'published' ? '응답 분석 보기' : '임시 저장'} · 수정 {formatDate(survey.updated_at)}</span></span><ArrowRight size={17} /></Link>)}
+          {surveys.map((survey) => <Link className="survey-list-item" to={`/results/${survey.id}`} key={survey.id}><span className="survey-list-icon"><FileText size={19} /></span><span className="survey-list-copy"><strong className="survey-list-title">{survey.title || '제목 없는 설문'}</strong><span className="survey-list-description">{statusLabels[survey.status]} · 수정 {formatDate(survey.updated_at)}</span></span><ArrowRight size={17} /></Link>)}
         </div>
       ) : <div className="survey-empty-state"><span className="survey-empty-icon"><FileText size={25} /></span><h2>설문이 아직 없어요</h2><p>설문을 만들고 발행하면 결과를 확인할 수 있어요.</p><Link className="survey-button survey-button-primary" to="/surveys/new"><Plus size={16} />새 설문 만들기</Link></div>}
     </section>

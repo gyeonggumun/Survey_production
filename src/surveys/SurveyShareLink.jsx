@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Check, Copy, ExternalLink } from 'lucide-react';
 import './share.css';
 
-export default function SurveyShareLink({ surveyId }) {
+export default function SurveyShareLink({ surveyId, closed = false }) {
   const [copied, setCopied] = useState(false);
   const publicOrigin = window.location.hostname.endsWith('.vercel.app')
     ? 'https://survey-production.vercel.app'
@@ -23,7 +23,7 @@ export default function SurveyShareLink({ surveyId }) {
     <aside className="survey-share-card" aria-label="설문 공개 링크">
       <div className="survey-share-copy">
         <strong>응답 링크</strong>
-        <p>설문이 발행된 상태일 때만 로그인 없이 열 수 있어요.</p>
+        <p>{closed ? '이 링크를 열면 수집 마감 안내가 표시돼요.' : '이 링크로 로그인 없이 응답할 수 있어요.'}</p>
         <code>{publicUrl}</code>
       </div>
       <div className="survey-share-actions">

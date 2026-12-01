@@ -15,7 +15,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { supabase } from '../lib/supabase.js';
 
-const statusLabels = { published: '발행됨', draft: '임시 저장' };
+import { statusLabels } from '../surveys/surveyStatus.js';
 const numberFormatter = new Intl.NumberFormat('ko-KR');
 
 function formatUpdatedAt(value) {
@@ -207,6 +207,7 @@ function SurveyLibrary({ surveys, loading, hasError }) {
           <FilterButton value="all" activeValue={filter} onSelect={setFilter} label="전체" count={surveys.length} />
           <FilterButton value="published" activeValue={filter} onSelect={setFilter} label="발행됨" count={surveys.filter((survey) => survey.status === 'published').length} />
           <FilterButton value="draft" activeValue={filter} onSelect={setFilter} label="임시 저장" count={surveys.filter((survey) => survey.status === 'draft').length} />
+          <FilterButton value="closed" activeValue={filter} onSelect={setFilter} label={statusLabels.closed} count={surveys.filter((survey) => survey.status === 'closed').length} />
         </div>
         <label className="survey-search"><Search size={16} aria-hidden="true" /><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="설문 검색" aria-label="최근 설문 제목 검색" /></label>
       </div>
@@ -241,7 +242,7 @@ function SurveyRow({ survey }) {
         </span>
       </div>
       <div className="survey-response-count"><strong>{numberFormatter.format(survey.responseCount)}</strong><span>응답</span></div>
-      <span className={`status-badge status-${published ? 'live' : 'draft'}`}><span />{statusLabels[survey.status] ?? '상태 확인 필요'}</span>
+      <span className={`status-badge status-${published ? 'live' : survey.status}`}><span />{statusLabels[survey.status] ?? '상태 확인 필요'}</span>
       <Link to={`/surveys/${survey.id}`} className="survey-open-link" aria-label={`${survey.title || '제목 없는 설문'} 열기`}><ArrowRight size={16} aria-hidden="true" /></Link>
     </article>
   );

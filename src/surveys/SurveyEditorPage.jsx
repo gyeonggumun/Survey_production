@@ -10,7 +10,7 @@ import { readPlan, rememberPlan, resolvePlan } from './analysisPlan.js';
 import { clearEditorDraft, editorDraftKey, readEditorDraft, storeEditorDraft } from './editorDraft.js';
 import './surveys.css';
 
-const statusLabels = { draft: '임시 저장', published: '발행됨' };
+import { statusLabels } from './surveyStatus.js';
 
 // 새 질문과 선택지마다 DB에서 사용할 고유 ID를 만듭니다.
 const createId = () => globalThis.crypto?.randomUUID?.() ?? 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
@@ -208,24 +208,25 @@ export default function SurveyEditorPage() {
     } finally { setSaving(false); }
   }, [description, navigate, plan, questions, routeSurveyId, title, user?.id, key, snapshot, applySnapshot]);
 
-  const changePublication = async () => {
-    if (status !== 'published') {
+  const changePublication = async (nextStatus) => {
+    if (nextStatus === 'published') {
       // 발행 전에 먼저 사용자 친화적인 검증 메시지를 안내합니다.
       const validation = getSurveyPublishError(title, questions);
       if (validation) { setPageError(validation); return; }
     }
     // 발행 취소는 질문 편집 내용을 저장하지 않아도 실행할 수 있어야 합니다.
-    const id = status === 'published' ? surveyIdRef.current : await saveSurvey();
+    const id = nextStatus === 'published' ? await saveSurvey() : surveyIdRef.current;
     if (!id) return;
     setPublishing(true); setPageError('');
-    const nextStatus = status === 'published' ? 'draft' : 'published';
     // 발행 최종 검증과 권한 확인은 DB의 정책 및 트리거에서도 수행됩니다.
     try {
-      const { error } = await supabase.from('surveys').update({ status: nextStatus }).eq('id', id).eq('owner_id', user.id);
+      const { data, error } = await supabase.from('surveys').update({ status: nextStatus })
+        .eq('id', id).eq('owner_id', user.id).eq('status', status).select('status').maybeSingle();
       if (error) setPageError(error.message || '발행 상태를 변경하지 못했어요.');
+      else if (!data) setPageError('설문 상태가 바뀌었어요. 새로고침해 현재 상태를 확인해 주세요.');
       else {
         setStatus(nextStatus);
-        setFeedback(nextStatus === 'published' ? '설문을 발행했어요.' : hasUnsavedChanges ? '발행을 취소했어요. 편집 중인 변경사항은 아직 저장되지 않았어요.' : '설문을 임시 저장 상태로 변경했어요.');
+        setFeedback({ published: '응답 수집을 시작했어요.', closed: '응답 수집을 마감했어요.', draft: '설문을 임시 저장 상태로 변경했어요.' }[nextStatus]);
       }
     } catch (error) { setPageError(error?.message || '발행 상태를 변경하지 못했어요.'); }
     finally { setPublishing(false); }
@@ -257,7 +258,8 @@ export default function SurveyEditorPage() {
         <div className="survey-editor-actions">
           <button className="survey-button survey-button-secondary" type="button" onClick={() => setPreviewMode((value) => !value)} aria-pressed={previewMode}><Eye size={16} />{previewMode ? '편집으로 돌아가기' : '미리보기'}</button>
           <button className="survey-button survey-button-secondary" type="button" onClick={saveSurvey} disabled={isBusy}><Save size={16} />{saving ? '저장 중…' : '임시 저장'}</button>
-          <button className="survey-button survey-button-primary" type="button" onClick={changePublication} disabled={isBusy}>{publishing ? <LoaderCircle className="survey-spinner" size={16} /> : <Check size={16} />}{status === 'published' ? '발행 취소' : '발행하기'}</button>
+          {status === 'published' && <button className="survey-button survey-button-secondary" type="button" onClick={() => changePublication('draft')} disabled={isBusy}>발행 취소</button>}
+          <button className="survey-button survey-button-primary" type="button" onClick={() => changePublication(status === 'published' ? 'closed' : 'published')} disabled={isBusy}>{publishing ? <LoaderCircle className="survey-spinner" size={16} /> : <Check size={16} />}{status === 'published' ? '응답 수집 마감' : status === 'closed' ? '응답 수집 재개' : '발행하기'}</button>
         </div>
       </div>
       {pageError && <Notice>{pageError}</Notice>}{feedback && <Notice tone="success">{feedback}</Notice>}
@@ -273,10 +275,11 @@ export default function SurveyEditorPage() {
       {!hasUnsavedChanges && serverSaveTime && <Notice tone="info">마지막 서버 저장 · {new Date(serverSaveTime).toLocaleString('ko-KR')}</Notice>}
       {questionsLocked && <Notice tone="info">{responseCount === null ? '응답 여부를 확인할 수 없어' : `응답 ${responseCount}건이 있어`} 질문 내용·유형·선택지와 필수 설정은 변경할 수 없어요. 질문 순서와 설문 제목·설명은 수정할 수 있습니다.</Notice>}
       {status === 'published' && <Notice tone="info">응답을 받을 수 있는 공개 설문이에요. 아래 링크를 공유하세요.</Notice>}
+      {status === 'closed' && <Notice tone="info">기존 공유 링크에는 마감 안내가 표시돼요. 수집을 재개하면 같은 링크로 다시 응답을 받을 수 있어요.</Notice>}
       {previewMode ? <div className="survey-live-preview-wrap"><div className="survey-live-preview-heading"><Eye size={17} /><span>응답자 미리보기</span></div><article className="survey-live-preview"><div className="survey-preview-brand"><img className="survey-preview-mark" src="/moa-logo.svg" alt="" />모아 설문</div><h2>{title || '설문 제목을 입력해 주세요'}</h2>{description && <p className="survey-preview-description">{description}</p>}{questions.map((question, index) => <section className="survey-preview-question" key={question.id}><h3>{index + 1}. {question.prompt || '질문 내용을 입력해 주세요'}{question.required && <span className="survey-required-mark">필수</span>}</h3>{question.type === 'text' ? <textarea disabled rows={3} placeholder="답변을 입력해 주세요" /> : (question.options ?? []).map((option, optionIndex) => <div className="survey-preview-option" key={`${question.id}-${optionIndex}`}><span className={question.type === 'single' ? 'survey-option-control survey-option-radio' : 'survey-option-control'} />{option}</div>)}</section>)}<button className="survey-button survey-button-primary survey-preview-submit" type="button" disabled>미리보기 · 제출 불가</button></article></div> : (
         <div className="survey-editor-layout" inert={isBusy ? '' : undefined}>
           <div className="survey-editor-main">
-            {status === 'published' && routeSurveyId && <SurveyShareLink surveyId={routeSurveyId} />}
+            {status !== 'draft' && routeSurveyId && <SurveyShareLink surveyId={routeSurveyId} closed={status === 'closed'} />}
             <div className="survey-editor-card survey-details-card"><div className="survey-card-heading"><span className="survey-step-number">01</span><div><h2>설문 기본 정보</h2><p>응답자가 보게 될 제목과 안내를 입력해요.</p></div></div>
               <label className="survey-field-label" htmlFor="survey-title">설문 제목</label><input id="survey-title" className="survey-text-input survey-title-input" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={120} placeholder="예: 서비스 이용 경험을 들려주세요" /><div className="survey-input-meta">{title.length}/120자</div>
               <label className="survey-field-label" htmlFor="survey-description">설문 설명 <span>선택</span></label><textarea id="survey-description" className="survey-text-input survey-description-input" value={description} onChange={(event) => setDescription(event.target.value)} maxLength={500} placeholder="설문의 목적이나 응답에 필요한 안내를 적어주세요." rows={3} />
@@ -296,7 +299,7 @@ export default function SurveyEditorPage() {
             <button className="survey-add-question-bottom" type="button" disabled={questionsLocked} onClick={() => setQuestions((current) => [...current, createQuestion()])}><Plus size={17} />질문 추가하기</button>
             <AnalysisPlanner questions={questions} plan={plan} onChange={setSelectedPlan} locked={questionsLocked} onAddExample={addAnalysisExample} />
           </div>
-          <aside className="survey-editor-aside"><div className="survey-editor-card survey-publish-card"><span className="survey-aside-kicker">저장 상태</span><span className={`survey-status survey-status-${status}`}><span />{statusLabels[status]}</span><p>{status === 'published' ? '발행된 설문이에요. 질문 저장 시 응답 이력을 보호합니다.' : '임시 저장한 설문은 나만 볼 수 있어요.'}</p><button className="survey-button survey-button-primary survey-full-button" type="button" onClick={saveSurvey} disabled={isBusy}><Save size={16} />{saving ? '저장 중…' : '변경 내용 저장'}</button><Link className="survey-back-link survey-aside-back" to="/surveys"><ArrowLeft size={14} />목록으로 돌아가기</Link>{status === 'published' && routeSurveyId && <Link className="survey-back-link survey-aside-back" to={`/surveys/${routeSurveyId}/responses`}><ArrowRight size={14} />응답 결과 보기</Link>}</div>
+          <aside className="survey-editor-aside"><div className="survey-editor-card survey-publish-card"><span className="survey-aside-kicker">저장 상태</span><span className={`survey-status survey-status-${status}`}><span />{statusLabels[status]}</span><p>{status === 'published' ? '발행된 설문이에요. 질문 저장 시 응답 이력을 보호합니다.' : status === 'closed' ? '수집한 응답은 결과 화면에서 볼 수 있어요.' : '임시 저장한 설문은 나만 볼 수 있어요.'}</p><button className="survey-button survey-button-primary survey-full-button" type="button" onClick={saveSurvey} disabled={isBusy}><Save size={16} />{saving ? '저장 중…' : '변경 내용 저장'}</button><Link className="survey-back-link survey-aside-back" to="/surveys"><ArrowLeft size={14} />목록으로 돌아가기</Link>{status !== 'draft' && routeSurveyId && <Link className="survey-back-link survey-aside-back" to={`/surveys/${routeSurveyId}/responses`}><ArrowRight size={14} />응답 결과 보기</Link>}</div>
             <div className="survey-tip-card"><CircleHelp size={17} /><div><strong>응답이 있는 설문</strong><p>응답이 제출된 뒤에는 질문 내용과 선택지를 바꿀 수 없어요. 새 질문지로 운영하려면 새 설문을 만들어 주세요.</p></div></div>
           </aside>
         </div>
