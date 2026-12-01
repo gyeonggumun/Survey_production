@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { CheckCircle2, LoaderCircle, Send } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase.js';
@@ -38,6 +39,7 @@ function PublicSurveyForm({ surveyId }) {
   const [closed, setClosed] = useState(false);
   const [restored, setRestored] = useState(false);
   const [storageFailed, setStorageFailed] = useState(false);
+  const [showMissing, setShowMissing] = useState(false);
   const { total, completed, missingIds } = getRequiredProgress(questions, answers);
 
   useEffect(() => {
@@ -124,10 +126,13 @@ function PublicSurveyForm({ surveyId }) {
     setError('');
 
     // 필수 질문이 비어 있으면 제출 전에 알려주고 해당 질문으로 포커스를 이동합니다.
-    const missingRequired = questions.find(question => missingIds.has(question.id));
-    if (missingRequired) {
-      setError(`“${missingRequired.prompt}”은(는) 필수 질문이에요.`);
-      document.getElementById(`public-question-${missingRequired.id}`)?.focus();
+    if (missingIds.size) {
+      // 포커스가 이동할 때 보조 기술도 필드에 연결된 오류 문구를 읽을 수 있게 합니다.
+      flushSync(() => setShowMissing(true));
+      const [firstMissing] = missingIds;
+      const group = document.getElementById(`public-question-${firstMissing}`);
+      group?.querySelector('textarea, input')?.focus({ preventScroll: true });
+      group?.scrollIntoView({ block: 'start' });
       return;
     }
 
@@ -222,54 +227,64 @@ function PublicSurveyForm({ surveyId }) {
           restored ? '이 탭에서 작성하던 답변을 복원했어요.' : '같은 탭에서 새로고침해도 작성 중인 답변을 이어갈 수 있어요.'}</p>
 
         <form onSubmit={submit} noValidate>
-          {questions.map((question, index) => (
-            <fieldset className="public-question" key={question.id} id={`public-question-${question.id}`} tabIndex={-1}>
-              <legend>{index + 1}. {question.prompt}{question.required && <span className="survey-required-mark">필수</span>}</legend>
-              {question.type === 'text' ? (
-                <textarea
-                  className="public-answer-text"
-                  value={answers[question.id] ?? ''}
-                  onChange={(event) => setAnswer(question.id, event.target.value)}
-                  maxLength={5000}
-                  rows={4}
-                  placeholder="답변을 입력해 주세요"
-                  aria-label={question.prompt}
-                  required={question.required}
-                />
-              ) : (
-                <div className="public-answer-options">
-                  {(question.options ?? []).map((option, optionIndex) => {
-                    const inputId = `answer-${question.id}-${optionIndex}`;
-                    if (question.type === 'multiple') {
-                      const checked = (answers[question.id] ?? []).includes(option);
+          {questions.map((question, index) => {
+            const errorId = showMissing && missingIds.has(question.id) ? `missing-${question.id}` : undefined;
+            const validationProps = { 'aria-invalid': errorId ? true : undefined, 'aria-describedby': errorId };
+            return (
+              <fieldset className="public-question" key={question.id} id={`public-question-${question.id}`} tabIndex={-1}>
+                <legend>{index + 1}. {question.prompt}{question.required && <span className="survey-required-mark">필수</span>}</legend>
+                {question.type === 'text' ? (
+                  <textarea
+                    className="public-answer-text"
+                    value={answers[question.id] ?? ''}
+                    onChange={(event) => setAnswer(question.id, event.target.value)}
+                    maxLength={5000}
+                    rows={4}
+                    placeholder="답변을 입력해 주세요"
+                    aria-label={question.prompt}
+                    required={question.required}
+                    {...validationProps}
+                  />
+                ) : (
+                  <div className="public-answer-options">
+                    {(question.options ?? []).map((option, optionIndex) => {
+                      const inputId = `answer-${question.id}-${optionIndex}`;
+                      if (question.type === 'multiple') {
+                        const checked = (answers[question.id] ?? []).includes(option);
+                        return (
+                          <label className="public-answer-option" htmlFor={inputId} key={inputId}>
+                            <input id={inputId} type="checkbox" checked={checked} onChange={() => toggleMultipleAnswer(question.id, option)} {...validationProps} />
+                            <span className="public-choice-control public-choice-checkbox" aria-hidden="true" />
+                            <span>{option}</span>
+                          </label>
+                        );
+                      }
                       return (
                         <label className="public-answer-option" htmlFor={inputId} key={inputId}>
-                          <input id={inputId} type="checkbox" checked={checked} onChange={() => toggleMultipleAnswer(question.id, option)} />
-                          <span className="public-choice-control public-choice-checkbox" aria-hidden="true" />
+                          <input
+                            id={inputId}
+                            type="radio"
+                            name={`answer-${question.id}`}
+                            value={option}
+                            checked={answers[question.id] === option}
+                            onChange={() => setAnswer(question.id, option)}
+                            required={question.required}
+                            {...validationProps}
+                          />
+                          <span className="public-choice-control public-choice-radio" aria-hidden="true" />
                           <span>{option}</span>
                         </label>
                       );
-                    }
-                    return (
-                      <label className="public-answer-option" htmlFor={inputId} key={inputId}>
-                        <input
-                          id={inputId}
-                          type="radio"
-                          name={`answer-${question.id}`}
-                          value={option}
-                          checked={answers[question.id] === option}
-                          onChange={() => setAnswer(question.id, option)}
-                          required={question.required}
-                        />
-                        <span className="public-choice-control public-choice-radio" aria-hidden="true" />
-                        <span>{option}</span>
-                      </label>
-                    );
-                  })}
-                </div>
-              )}
-            </fieldset>
-          ))}
+                    })}
+                  </div>
+                )}
+                {errorId && <p className="public-question-error" id={errorId}>
+                  {question.type === 'text' ? '필수 질문이에요. 답변을 입력해 주세요.' :
+                    question.type === 'multiple' ? '필수 질문이에요. 선택지를 하나 이상 골라 주세요.' : '필수 질문이에요. 선택지를 하나 골라 주세요.'}
+                </p>}
+              </fieldset>
+            );
+          })}
 
           {error && <div className="survey-notice" role="alert">{error}</div>}
           <button className="survey-button survey-button-primary public-submit-button" type="submit" disabled={submitting}>

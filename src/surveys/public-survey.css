@@ -23,6 +23,7 @@
 .public-question { scroll-margin-top: 5rem; }
 .public-question { min-width: 0; margin: 0; padding: 22px 0; border: 0; border-bottom: 1px solid #edf1ee; }
 .public-question:focus { outline: none; }
+.public-question-error { margin: 8px 0 0; color: #a12d23; font-size: 13px; line-height: 1.5; }
 .public-question legend { display: block; width: 100%; padding: 0; color: #3e5548; font-size: 13px; font-weight: 720; line-height: 1.7; overflow-wrap: anywhere; }
 .public-answer-options { display: grid; gap: 8px; margin-top: 12px; }
 .public-answer-option { position: relative; display: flex; min-height: 44px; align-items: center; gap: 11px; padding: 9px 12px; border: 1px solid #e6ece8; border-radius: 9px; color: #5f7166; cursor: pointer; font-size: 11px; line-height: 1.55; overflow-wrap: anywhere; transition: border-color .15s ease, background .15s ease; }
