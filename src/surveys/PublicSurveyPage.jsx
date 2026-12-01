@@ -6,6 +6,11 @@ import { restoreResponseDraft, saveResponseDraft } from './responseDraft.js';
 import './surveys.css';
 import './public-survey.css';
 
+async function isCollectionClosed(surveyId) {
+  const { data } = await supabase.rpc('is_survey_closed', { p_survey_id: surveyId });
+  return data === true;
+}
+
 // DB/RPC 오류를 응답자가 다음에 취할 행동을 알 수 있는 안내로 바꿉니다.
 function errorMessage(error) {
   const message = error?.message ?? '';
@@ -29,6 +34,7 @@ function PublicSurveyForm({ surveyId }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const [closed, setClosed] = useState(false);
   const [restored, setRestored] = useState(false);
   const [storageFailed, setStorageFailed] = useState(false);
 
@@ -55,7 +61,10 @@ function PublicSurveyForm({ surveyId }) {
 
       if (!active) return;
       if (surveyError || !surveyData) {
-        setError('발행된 설문을 찾을 수 없어요. 링크가 올바른지 확인해 주세요.');
+        const ended = !surveyError && await isCollectionClosed(surveyId);
+        if (!active) return;
+        setClosed(ended);
+        setError(surveyError && surveyError.code !== '22P02' ? '설문을 불러오지 못했어요. 잠시 후 다시 열어 주세요.' : '발행된 설문을 찾을 수 없어요. 링크가 올바른지 확인해 주세요.');
         setSurvey(null);
         setQuestions([]);
         setLoading(false);
@@ -70,7 +79,12 @@ function PublicSurveyForm({ surveyId }) {
         .order('position', { ascending: true });
 
       if (!active) return;
-      if (questionError) {
+      if (questionError || !questionRows?.length) {
+        if (!questionError) {
+          const ended = await isCollectionClosed(surveyId);
+          if (!active) return;
+          setClosed(ended);
+        }
         setError('설문 질문을 불러오지 못했어요. 잠시 후 다시 확인해 주세요.');
         setSurvey(null);
         setQuestions([]);
@@ -140,6 +154,10 @@ function PublicSurveyForm({ surveyId }) {
         p_answers: payload,
       });
       if (submitError) {
+        if (submitError.code === '42501' && await isCollectionClosed(surveyId)) {
+          setClosed(true);
+          return;
+        }
         setError(errorMessage(submitError));
         return;
       }
@@ -169,6 +187,13 @@ function PublicSurveyForm({ surveyId }) {
         </section>
       </main>
     );
+  }
+
+  if (closed) {
+    return <main className="public-survey-shell"><section className="public-survey-card public-survey-unavailable" role="status">
+      <h1>응답 수집이 마감됐어요</h1>
+      <p>이 설문은 더 이상 응답을 받지 않아요.</p>
+    </section></main>;
   }
 
   if (!survey) {
