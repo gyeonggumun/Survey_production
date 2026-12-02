@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { compareGroups } from './groupAnalytics.js';
 import { trendBuckets } from './resultPeriod.js';
+import { downloadGroupCsv } from './resultExport.js';
 import { readPlan, resolvePlan } from './analysisPlan.js';
 import './customer-insights.css';
 
@@ -55,7 +56,7 @@ function GroupResults({ rows, target }) {
   );
 }
 
-export default function CustomerInsights({ questions, responses, answers, ownerId, surveyId, start, end }) {
+export default function CustomerInsights({ questions, responses, answers, ownerId, surveyId, title, start, end }) {
   const [initialPlan] = useState(() => resolvePlan(questions, readPlan(ownerId, surveyId)));
   const [basisId, setBasisId] = useState(initialPlan?.basisId ?? '');
   const [targetId, setTargetId] = useState(initialPlan?.targetId ?? '');
@@ -83,6 +84,8 @@ export default function CustomerInsights({ questions, responses, answers, ownerI
           </div>
           {basis.type === 'multiple' && <p>여러 분야를 선택한 응답자는 선택한 그룹마다 포함됩니다.</p>}
           <GroupResults rows={rows} target={target} />
+          <button className="survey-button survey-button-secondary" type="button"
+            onClick={() => downloadGroupCsv(title, start, end, basis, target, rows)}>그룹 비교표 CSV 내려받기</button>
           {target.type === 'multiple' && <p>복수 선택이므로 한 그룹의 비율 합계가 100%를 넘을 수 있습니다.</p>}
         </> : <p>분야별 비교에는 그룹을 나눌 선택형 질문과 비교할 질문이 하나씩 필요합니다.</p>}
       </section>
