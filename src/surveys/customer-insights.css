@@ -1,13 +1,13 @@
 .insights-panel { min-width: 0; }
 .insights-panel h2 { margin: 0; font-size: 18px; }
 .insights-panel p, .insights-panel caption { margin: 8px 0; color: #52685e; font-size: 13px; }
-.insights-days { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 6px; list-style: none; margin: 20px 0 0; padding: 0; }
+.insights-days { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(3.6rem,1fr); overflow-x: auto; gap: 6px; list-style: none; margin: 20px 0 0; padding: 0 0 6px; }
 .insights-days li { display: grid; gap: 6px; justify-items: center; font-size: 12px; color: #3c5548; }
 .insights-column { display: flex; align-items: end; justify-content: center; width: 100%; height: 82px; border-bottom: 1px solid #c7d9cf; }
 .insights-column i { width: min(38px,65%); background: #228568; border-radius: 4px 4px 0 0; }
 .insights-controls { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,230px),1fr)); gap: 14px; margin: 18px 0; }
 .insights-controls label { display: grid; gap: 5px; min-width: 0; font-size: 13px; font-weight: 600; }
-.insights-controls select { width: 100%; padding: 9px; border: 1px solid #c7d9cf; border-radius: 6px; color: #324f40; background: white; }
+.insights-controls select, .insights-controls input { min-width: 0; width: 100%; padding: 9px; border: 1px solid #c7d9cf; border-radius: 6px; color: #324f40; background: white; }
 .insights-table { max-width: 100%; overflow-x: auto; }
 .insights-table table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .insights-table caption { text-align: left; }

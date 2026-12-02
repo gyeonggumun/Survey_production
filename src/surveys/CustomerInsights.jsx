@@ -1,22 +1,23 @@
 import { useMemo, useState } from 'react';
-import { compareGroups, submissionDays } from './groupAnalytics.js';
+import { compareGroups } from './groupAnalytics.js';
+import { trendBuckets } from './resultPeriod.js';
 import { readPlan, resolvePlan } from './analysisPlan.js';
 import './customer-insights.css';
 
-function SubmissionTrend({ responses }) {
-  const days = useMemo(() => submissionDays(responses), [responses]);
+function SubmissionTrend({ responses, start, end }) {
+  const days = useMemo(() => trendBuckets(responses, start, end), [responses, start, end]);
   if (!days.length) return null;
   const max = Math.max(...days.map(day => day.count));
   return (
     <section className="survey-result-card insights-panel">
-      <h2>일별 응답 추이</h2>
-      <p>마지막 제출일 {days[6].date.toLocaleDateString('ko-KR')}까지 7일간의 응답 수</p>
+      <h2>{days[0].start === days[0].end ? '일별 응답 추이' : '구간별 응답 추이'}</h2>
+      <p>{days[0].start} ~ {days.at(-1).end}</p>
       <ol className="insights-days">
-        {days.map(({ date, count }) => (
-          <li key={date.getTime()}>
+        {days.map(({ start: from, end: to, count }) => (
+          <li key={from} title={`${from} ~ ${to} · ${count}건`}>
             <strong>{count}건</strong>
             <div className="insights-column" aria-hidden="true"><i style={{ height: `${100 * count / max}%` }} /></div>
-            <span>{date.getMonth() + 1}/{date.getDate()}</span>
+            <span>{from.slice(5)}{from !== to && <> ~ {to.slice(5)}</>}</span>
           </li>
         ))}
       </ol>
@@ -54,7 +55,7 @@ function GroupResults({ rows, target }) {
   );
 }
 
-export default function CustomerInsights({ questions, responses, answers, ownerId, surveyId }) {
+export default function CustomerInsights({ questions, responses, answers, ownerId, surveyId, start, end }) {
   const [initialPlan] = useState(() => resolvePlan(questions, readPlan(ownerId, surveyId)));
   const [basisId, setBasisId] = useState(initialPlan?.basisId ?? '');
   const [targetId, setTargetId] = useState(initialPlan?.targetId ?? '');
@@ -64,9 +65,10 @@ export default function CustomerInsights({ questions, responses, answers, ownerI
   const target = targets.find(question => question.id === targetId) ?? targets[0];
   const rows = useMemo(() => basis && target ? compareGroups(basis, target, answers, responses) : [],
     [basis, target, answers, responses]);
+  if (!responses.length) return null;
   return (
     <>
-      <SubmissionTrend responses={responses} />
+      <SubmissionTrend responses={responses} start={start} end={end} />
       <section className="survey-result-card insights-panel">
         <h2>분야별 응답 비교</h2>
         {basis && target ? <>

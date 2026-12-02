@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compareGroups, submissionDays } from './groupAnalytics.js';
+import { compareGroups } from './groupAnalytics.js';
 
 test('overlapping fields, missing groups and skipped target answers have distinct counts', () => {
   const responses = ['1','2','3'].map(id => ({ id }));
@@ -15,10 +15,4 @@ test('overlapping fields, missing groups and skipped target answers have distinc
     ['교육', 2, 1], ['유통', 1, 1], ['금융', 0, 0], [null, 1, 1],
   ]);
   assert.deepEqual(rows[0].summary.options.map(option => option.percentage), [100,100]);
-});
-
-test('submission trend spans a month boundary and fills gaps', () => {
-  const days = submissionDays(['2026-11-01T10:00','2026-10-30T11:00','2026-11-01T12:00','invalid']
-    .map(submitted_at => ({ submitted_at })));
-  assert.deepEqual(days.map(day => day.count), [0,0,0,0,1,0,2]);
 });
