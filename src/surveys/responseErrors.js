@@ -1,0 +1,17 @@
+export const loadFailure = '설문을 불러오지 못했어요. 인터넷 연결을 확인한 뒤 다시 불러와 주세요.';
+export const linkUnavailable = '이 링크로 응답할 수 없어요. 설문을 보낸 사람에게 현재 응답 링크를 요청해 주세요.';
+
+export function submissionIssue(error) {
+  if (error?.code === '22023') return {
+    action: 'reload',
+    message: '현재 질문과 입력한 답이 맞지 않아요. 질문을 다시 불러온 뒤 답변을 확인해 주세요.',
+  };
+  if (!error?.code || /fetch|network|timeout/i.test(error.message ?? '')) return {
+    action: 'retry',
+    message: '제출 완료 여부를 확인할 수 없어요. 입력한 답은 이 화면에 있어요. 중복 제출을 피하려면 설문을 보낸 사람에게 접수 여부를 확인해 주세요.',
+  };
+  return {
+    action: 'retry',
+    message: '응답을 제출하지 못했어요. 입력한 답은 이 화면에 있어요. 잠시 후 다시 제출해 주세요.',
+  };
+}

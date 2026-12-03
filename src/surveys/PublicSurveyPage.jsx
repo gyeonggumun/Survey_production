@@ -1,26 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { CheckCircle2, LoaderCircle, Send } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase.js';
-import { restoreResponseDraft, saveResponseDraft } from './responseDraft.js';
+import { responseDraftEntries, restoreResponseDraft, saveResponseDraft } from './responseDraft.js';
+import { linkUnavailable, loadFailure, submissionIssue } from './responseErrors.js';
 import { getRequiredProgress } from './requiredProgress.js';
 import './surveys.css';
 import './public-survey.css';
 
 async function isCollectionClosed(surveyId) {
-  const { data } = await supabase.rpc('is_survey_closed', { p_survey_id: surveyId });
+  const { data, error } = await supabase.rpc('is_survey_closed', { p_survey_id: surveyId });
+  if (error) throw error;
   return data === true;
-}
-
-// DB/RPC 오류를 응답자가 다음에 취할 행동을 알 수 있는 안내로 바꿉니다.
-function errorMessage(error) {
-  const message = error?.message ?? '';
-  if (/published survey|발행된 설문/i.test(message)) return '이 설문은 발행되지 않았거나 더 이상 응답을 받을 수 없어요.';
-  if (/required|필수|응답해 주세요/i.test(message)) return '모든 필수 질문에 답했는지 확인해 주세요.';
-  if (/schema cache|submit_survey_response|function/i.test(message)) return 'Supabase 응답 수집 SQL이 적용되었는지 확인해 주세요.';
-  if (/Invalid input syntax|uuid/i.test(message)) return '설문 주소가 올바르지 않아요.';
-  return '응답을 제출하지 못했어요. 잠시 후 다시 시도해 주세요.';
 }
 
 export default function PublicSurveyPage() {
@@ -35,6 +27,9 @@ function PublicSurveyForm({ surveyId }) {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [issue, setIssue] = useState(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const draftBeforeReload = useRef(null);
   const [submitted, setSubmitted] = useState(false);
   const [closed, setClosed] = useState(false);
   const [restored, setRestored] = useState(false);
@@ -48,7 +43,7 @@ function PublicSurveyForm({ surveyId }) {
 
     async function loadSurvey() {
       if (!supabase) {
-        setError('설문 서비스를 불러올 수 없어요. Supabase 연결 설정을 확인해 주세요.');
+        setError('지금은 설문을 열 수 없어요. 잠시 후 다시 열어 주세요.');
         setLoading(false);
         return;
       }
@@ -68,7 +63,7 @@ function PublicSurveyForm({ surveyId }) {
         const ended = !surveyError && await isCollectionClosed(surveyId);
         if (!active) return;
         setClosed(ended);
-        setError(surveyError && surveyError.code !== '22P02' ? '설문을 불러오지 못했어요. 잠시 후 다시 열어 주세요.' : '발행된 설문을 찾을 수 없어요. 링크가 올바른지 확인해 주세요.');
+        setError(surveyError && surveyError.code !== '22P02' ? loadFailure : linkUnavailable);
         setSurvey(null);
         setQuestions([]);
         setLoading(false);
@@ -89,23 +84,39 @@ function PublicSurveyForm({ surveyId }) {
           if (!active) return;
           setClosed(ended);
         }
-        setError('설문 질문을 불러오지 못했어요. 잠시 후 다시 확인해 주세요.');
+        setError(loadFailure);
         setSurvey(null);
         setQuestions([]);
       } else {
         const loadedQuestions = questionRows ?? [];
         setSurvey(surveyData);
         setQuestions(loadedQuestions);
-        const recovered = restoreResponseDraft(surveyId, loadedQuestions);
+        const recovered = restoreResponseDraft(surveyId, loadedQuestions, draftBeforeReload.current);
         setAnswers(recovered);
         setRestored(Object.values(recovered).some(value => value.length > 0));
+        if (draftBeforeReload.current) {
+          setStorageFailed(!saveResponseDraft(surveyId, loadedQuestions, recovered));
+        }
+        draftBeforeReload.current = null;
+        setIssue(null);
       }
       setLoading(false);
     }
 
-    loadSurvey();
+    loadSurvey().catch(() => {
+      if (active) {
+        setSurvey(null);
+        setError(loadFailure);
+        setLoading(false);
+      }
+    });
     return () => { active = false; };
-  }, [surveyId]);
+  }, [surveyId, loadAttempt]);
+
+  const reloadSurvey = () => {
+    if (survey) draftBeforeReload.current = responseDraftEntries(questions, answers);
+    setLoadAttempt(value => value + 1);
+  };
 
   const setAnswer = (questionId, value) => {
     const next = { ...answers, [questionId]: value };
@@ -123,7 +134,8 @@ function PublicSurveyForm({ surveyId }) {
 
   const submit = async (event) => {
     event.preventDefault();
-    setError('');
+    if (issue?.action === 'reload') { reloadSurvey(); return; }
+    setIssue(null);
 
     // 필수 질문이 비어 있으면 제출 전에 알려주고 해당 질문으로 포커스를 이동합니다.
     if (missingIds.size) {
@@ -137,7 +149,7 @@ function PublicSurveyForm({ surveyId }) {
     }
 
     if (!supabase) {
-      setError('Supabase 연결 설정을 확인해 주세요.');
+      setIssue(submissionIssue({ code: 'unavailable' }));
       return;
     }
 
@@ -157,18 +169,23 @@ function PublicSurveyForm({ surveyId }) {
         p_answers: payload,
       });
       if (submitError) {
-        if (submitError.code === '42501' && await isCollectionClosed(surveyId)) {
-          setClosed(true);
+        if (submitError.code === '42501') {
+          try {
+            if (await isCollectionClosed(surveyId)) setClosed(true);
+            else { setSurvey(null); setError(linkUnavailable); }
+          } catch {
+            setIssue({ action: 'reload', message: '응답 수집 상태를 확인할 수 없어요. 연결을 확인하고 질문을 다시 불러와 주세요.' });
+          }
           return;
         }
-        setError(errorMessage(submitError));
+        setIssue(submissionIssue(submitError));
         return;
       }
       saveResponseDraft(surveyId, [], {});
       setSubmitted(true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch {
-      setError('네트워크 연결을 확인한 뒤 다시 제출해 주세요.');
+    } catch (cause) {
+      setIssue(submissionIssue(cause));
     } finally {
       setSubmitting(false);
     }
@@ -206,6 +223,7 @@ function PublicSurveyForm({ surveyId }) {
           <span className="survey-eyebrow">SURVEY UNAVAILABLE</span>
           <h1>설문을 열 수 없어요</h1>
           <p>{error}</p>
+          {error !== linkUnavailable && <button type="button" className="survey-button survey-button-secondary" onClick={reloadSurvey}>다시 불러오기</button>}
         </section>
       </main>
     );
@@ -286,10 +304,10 @@ function PublicSurveyForm({ surveyId }) {
             );
           })}
 
-          {error && <div className="survey-notice" role="alert">{error}</div>}
+          {issue && <div className="survey-notice" role="alert">{issue.message}</div>}
           <button className="survey-button survey-button-primary public-submit-button" type="submit" disabled={submitting}>
             {submitting ? <LoaderCircle className="survey-spinner" size={17} /> : <Send size={16} />}
-            {submitting ? '제출 중…' : '응답 제출하기'}
+            {submitting ? '제출 중…' : issue?.action === 'reload' ? '질문 다시 불러오기' : issue ? '다시 제출하기' : '응답 제출하기'}
           </button>
         </form>
       </article>
