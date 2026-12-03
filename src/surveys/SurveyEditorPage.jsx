@@ -36,9 +36,10 @@ export default function SurveyEditorPage() {
   const skipNextBlockRef = useRef(false);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [questions, setQuestions] = useState([createQuestion()]);
+  const [questions, setQuestions] = useState([]);
   const [status, setStatus] = useState('draft');
-  const [loading, setLoading] = useState(Boolean(routeSurveyId));
+  const [loadFailure, setLoadFailure] = useState(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [previewMode, setPreviewMode] = useState(false);
@@ -50,6 +51,7 @@ export default function SurveyEditorPage() {
   const [planWarning, setPlanWarning] = useState('');
   const key = editorDraftKey(user?.id, routeSurveyId);
   const [loadedKey, setLoadedKey] = useState(null);
+  const editorReady = Boolean(key) && loadedKey === key;
   const [localSaveTime, setLocalSaveTime] = useState(null);
   const [serverSaveTime, setServerSaveTime] = useState(null);
   const [storageFailed, setStorageFailed] = useState(false);
@@ -87,7 +89,7 @@ export default function SurveyEditorPage() {
     surveyIdRef.current = routeSurveyId ?? null;
     skipNextBlockRef.current = false;
     setLoadedKey(null); setStorageFailed(false); setLocalSaveTime(null); setServerSaveTime(null);
-    setFeedback(''); lastLocal.current = null;
+    setLoadFailure(null); setPageError(''); setFeedback(''); lastLocal.current = null;
     function initialize(base, locked = false) {
       const cached = key && readEditorDraft(key);
       const current = JSON.parse(base);
@@ -111,22 +113,21 @@ export default function SurveyEditorPage() {
     if (!routeSurveyId) {
       const initialQuestions = [createQuestion()];
       initialize(draftSnapshot('', '', initialQuestions));
-      setStatus('draft'); setResponseCount(0); setPageError(''); setLoading(false);
+      setStatus('draft'); setResponseCount(0);
       return undefined;
     }
     // 화면 이동 후 이전 조회 결과가 상태를 덮어쓰지 않도록 활성 여부를 확인합니다.
     let active = true;
     async function loadSurvey() {
       if (!supabase || !user?.id) {
-        setPageError('Supabase 연결 또는 로그인 정보를 확인해 주세요.'); setLoading(false); return;
+        throw new Error('Supabase 연결 또는 로그인 정보를 확인해 주세요.');
       }
-      setLoading(true); setPageError('');
       // 소유자 조건을 조회에 포함해 본인 설문만 편집기에 불러옵니다.
       const { data: survey, error: surveyError } = await supabase.from('surveys')
         .select('id, title, description, status, updated_at').eq('id', routeSurveyId).eq('owner_id', user.id).maybeSingle();
       if (!active) return;
       if (surveyError || !survey) {
-        setPageError(surveyError?.message || '설문을 찾을 수 없거나 열람 권한이 없어요.'); setLoading(false); return;
+        throw new Error(surveyError ? '설문 정보를 불러오지 못했어요.' : '설문을 찾을 수 없거나 열람 권한이 없어요.');
       }
       // 질문은 저장된 순서대로 불러와 편집 화면에 표시합니다.
       const [questionResult, responseResult] = await Promise.all([
@@ -134,21 +135,20 @@ export default function SurveyEditorPage() {
         supabase.from('responses').select('id', { count: 'exact', head: true }).eq('survey_id', routeSurveyId),
       ]);
       if (!active) return;
-      if (questionResult.error) setPageError(questionResult.error.message || '질문을 불러오지 못했어요.');
-      else {
-        const loadedQuestions = (questionResult.data ?? []).map((question) => ({ ...question, options: Array.isArray(question.options) ? question.options : [] }));
-        setStatus(survey.status ?? 'draft'); setServerSaveTime(survey.updated_at);
-        const initialPlan = resolvePlan(loadedQuestions, readPlan(user.id, routeSurveyId));
-        initialize(draftSnapshot(survey.title ?? '', survey.description ?? '', loadedQuestions, initialPlan),
-          Boolean(responseResult.error || responseResult.count > 0));
-        setResponseCount(responseResult.error ? null : responseResult.count ?? 0);
-        if (responseResult.error) setPageError('응답 여부를 확인하지 못해 질문 구조 편집을 제한합니다. 다시 열어 확인해 주세요.');
-      }
-      setLoading(false);
+      if (questionResult.error || !Array.isArray(questionResult.data)) throw new Error('질문을 불러오지 못했어요.');
+      const loadedQuestions = questionResult.data.map((question) => ({ ...question, options: Array.isArray(question.options) ? question.options : [] }));
+      setStatus(survey.status ?? 'draft'); setServerSaveTime(survey.updated_at);
+      const initialPlan = resolvePlan(loadedQuestions, readPlan(user.id, routeSurveyId));
+      initialize(draftSnapshot(survey.title ?? '', survey.description ?? '', loadedQuestions, initialPlan),
+        Boolean(responseResult.error || responseResult.count > 0));
+      setResponseCount(responseResult.error ? null : responseResult.count ?? 0);
+      if (responseResult.error) setPageError('응답 여부를 확인하지 못해 질문 구조 편집을 제한합니다. 다시 열어 확인해 주세요.');
     }
-    loadSurvey();
+    loadSurvey().catch((error) => {
+      if (active) setLoadFailure({ key, message: error?.message || '설문을 불러오지 못했어요.' });
+    });
     return () => { active = false; };
-  }, [routeSurveyId, user?.id, key, applySnapshot]);
+  }, [routeSurveyId, user?.id, key, applySnapshot, loadAttempt]);
 
   useEffect(() => {
     if (!key || loadedKey !== key || savedDraft === null) return;
@@ -164,6 +164,7 @@ export default function SurveyEditorPage() {
   }, [snapshot, savedDraft, loadedKey, key]);
 
   const saveSurvey = useCallback(async () => {
+    if (!editorReady) return null;
     if (!supabase || !user?.id) { setPageError('Supabase 연결 또는 로그인 정보를 확인해 주세요.'); return null; }
     setSaving(true); setPageError(''); setFeedback('');
     try {
@@ -206,9 +207,10 @@ export default function SurveyEditorPage() {
       } else setPageError(error?.message || '저장하지 못했어요. 질문 저장용 Supabase migration 적용 여부를 확인해 주세요.');
       return null;
     } finally { setSaving(false); }
-  }, [description, navigate, plan, questions, routeSurveyId, title, user?.id, key, snapshot, applySnapshot]);
+  }, [description, navigate, plan, questions, routeSurveyId, title, user?.id, key, snapshot, applySnapshot, editorReady]);
 
   const changePublication = async (nextStatus) => {
+    if (!editorReady) return;
     if (nextStatus === 'published') {
       // 발행 전에 먼저 사용자 친화적인 검증 메시지를 안내합니다.
       const validation = getSurveyPublishError(title, questions);
@@ -248,8 +250,18 @@ export default function SurveyEditorPage() {
   };
   const isBusy = saving || publishing;
 
-  if (loading) return <div className="survey-loading survey-editor-loading" role="status"><LoaderCircle className="survey-spinner" size={23} /> 설문을 불러오고 있어요…</div>;
-  if (pageError && routeSurveyId && !title && !questions.length) return <div className="survey-page"><Notice>{pageError}</Notice><Link className="survey-button survey-button-secondary" to="/surveys"><ArrowLeft size={16} />내 설문으로</Link></div>;
+  if (!editorReady) {
+    if (loadFailure && loadFailure.key === key) return (
+      <div className="survey-page">
+        <Notice>{loadFailure.message} 기존 내용을 보호하기 위해 편집을 잠시 중단했어요.</Notice>
+        <div className="survey-editor-actions">
+          <button className="survey-button survey-button-primary" type="button" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>다시 불러오기</button>
+          <Link className="survey-button survey-button-secondary" to="/surveys"><ArrowLeft size={16} />내 설문으로</Link>
+        </div>
+      </div>
+    );
+    return <div className="survey-loading survey-editor-loading" role="status"><LoaderCircle className="survey-spinner" size={23} /> 설문을 불러오고 있어요…</div>;
+  }
 
   return (
     <section className="survey-page survey-editor-page">
