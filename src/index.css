@@ -294,7 +294,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .getting-started-heading { display: inline-flex; align-items: center; gap: 7px; color: #8a968f; font-size: 9px; font-weight: 600; }
 .getting-started-icon { display: grid; width: 25px; height: 25px; place-items: center; border-radius: 8px; background: #fff5dd; color: #d3a247; }
 .getting-started-card h2 { margin: 13px 0 5px; color: #34493e; font-size: 14px; font-weight: 700; }
-.getting-started-card > p { margin: 0; color: #929e97; font-size: 9px; line-height: 1.6; }
+.getting-started-card > p { margin: 0 0 12px; color: #58685e; font-size: 12px; line-height: 1.6; }
 .roadmap-list { display: grid; gap: 0; margin: 17px 0 13px; padding: 0; list-style: none; }
 .roadmap-list li { position: relative; display: flex; min-height: 47px; align-items: flex-start; gap: 10px; }
 .roadmap-list li:not(:last-child)::after { position: absolute; top: 25px; left: 10px; width: 1px; height: 24px; background: #e9eeeb; content: ''; }
@@ -304,7 +304,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .roadmap-list strong { color: #617168; font-size: 9px; font-weight: 700; }
 .roadmap-list small { color: #a0aaa4; font-size: 8px; }
 .roadmap-current strong { color: #448266; }
-.getting-started-card .text-link { font-size: 9px; }
+.getting-started-card .text-link { font-size: 12px; }
 .tip-card { display: flex; align-items: flex-start; gap: 11px; padding: 15px 13px; border: 1px solid #f0e9dc; border-radius: 14px; background: #fffaf1; }
 .tip-icon { display: grid; flex: 0 0 29px; width: 29px; height: 29px; place-items: center; border-radius: 9px; background: #fff1d6; color: #d3a04c; }
 .tip-copy { min-width: 0; }

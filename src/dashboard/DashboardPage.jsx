@@ -25,15 +25,12 @@ function formatUpdatedAt(value) {
   return `수정 ${new Intl.DateTimeFormat('ko-KR', { month: 'short', day: 'numeric' }).format(date)}`;
 }
 
-function formatError(error) {
-  return error?.message || '네트워크 또는 데이터베이스 설정을 확인해 주세요.';
-}
-
 async function loadDashboardData(userId) {
   // 요약 지표와 최근 설문을 병렬 조회해 대시보드 대기 시간을 줄입니다.
   // 응답 전체 개수는 RLS 정책이 허용한 범위 안에서 집계됩니다.
-  const [allSurveys, publishedSurveys, draftSurveys, allResponses, recentSurveys] = await Promise.all([
+  const [allSurveys, closedSurveys, publishedSurveys, draftSurveys, allResponses, recentSurveys] = await Promise.all([
     supabase.from('surveys').select('id', { count: 'exact', head: true }).eq('owner_id', userId),
+    supabase.from('surveys').select('id', { count: 'exact', head: true }).eq('owner_id', userId).eq('status', 'closed'),
     supabase.from('surveys').select('id', { count: 'exact', head: true }).eq('owner_id', userId).eq('status', 'published'),
     supabase.from('surveys').select('id', { count: 'exact', head: true }).eq('owner_id', userId).eq('status', 'draft'),
     supabase.from('responses').select('id', { count: 'exact', head: true }),
@@ -45,7 +42,7 @@ async function loadDashboardData(userId) {
   ]);
 
   // 일부 쿼리만 실패해도 부정확한 일부 지표를 보여주지 않고 오류로 처리합니다.
-  const failedQuery = [allSurveys, publishedSurveys, draftSurveys, allResponses, recentSurveys]
+  const failedQuery = [allSurveys, closedSurveys, publishedSurveys, draftSurveys, allResponses, recentSurveys]
     .find((result) => result.error);
   if (failedQuery) throw failedQuery.error;
 
@@ -63,6 +60,7 @@ async function loadDashboardData(userId) {
   return {
     metrics: {
       surveys: allSurveys.count ?? 0,
+      closed: closedSurveys.count ?? 0,
       responses: allResponses.count ?? 0,
       published: publishedSurveys.count ?? 0,
       drafts: draftSurveys.count ?? 0,
@@ -90,7 +88,7 @@ export default function DashboardPage() {
       setError('');
       if (!supabase || !user?.id) {
         setDashboard(null);
-        setError('Supabase 연결 또는 로그인 정보를 확인해 주세요.');
+        setError(user?.id ? '잠시 후 다시 시도해 주세요.' : '다시 로그인한 뒤 대시보드를 열어 주세요.');
         setLoading(false);
         return;
       }
@@ -98,10 +96,10 @@ export default function DashboardPage() {
       try {
         const data = await loadDashboardData(user.id);
         if (active) setDashboard(data);
-      } catch (loadError) {
+      } catch {
         if (active) {
           setDashboard(null);
-          setError(`대시보드 데이터를 불러오지 못했어요. ${formatError(loadError)}`);
+          setError('인터넷 연결을 확인한 뒤 다시 시도해 주세요.');
         }
       } finally {
         if (active) setLoading(false);
@@ -112,7 +110,7 @@ export default function DashboardPage() {
     return () => { active = false; };
   }, [user?.id, reloadKey]);
 
-  const metrics = dashboard?.metrics;
+  const metrics = loading ? null : dashboard?.metrics;
   const recentSurveys = dashboard?.recentSurveys ?? [];
 
   return (
@@ -148,12 +146,10 @@ export default function DashboardPage() {
       <div className={`preview-notice${error ? ' dashboard-notice-error' : ''}`} role={error ? 'alert' : 'status'}>
         <span className="notice-icon"><BarChart3 size={17} aria-hidden="true" /></span>
         <p>
-          <strong>{error ? '실제 데이터를 불러오지 못했어요' : loading ? '내 설문 데이터를 불러오고 있어요' : '내 설문과 제출된 응답을 집계했어요'}</strong>
-          <span>{error || 'Supabase에 저장된 내 설문과 응답 기준으로 표시합니다.'}</span>
+          <strong>{error ? '수집 현황을 불러오지 못했어요' : loading ? '내 설문 데이터를 불러오고 있어요' : '내 설문과 제출된 응답을 집계했어요'}</strong>
+          {error && <span>{error}</span>}
         </p>
-        {error
-          ? <button className="dashboard-retry" type="button" onClick={() => setReloadKey((value) => value + 1)}><RefreshCw size={14} /> 다시 시도</button>
-          : <span className="notice-tag">실제 데이터</span>}
+        <button className="dashboard-retry" type="button" disabled={loading} onClick={() => setReloadKey(value => value + 1)}><RefreshCw size={14} /> {error ? '다시 시도' : '현황 새로고침'}</button>
       </div>
 
       <section className="metric-grid" aria-label="내 설문 요약" aria-busy={loading}>
@@ -166,7 +162,7 @@ export default function DashboardPage() {
       <div className="dashboard-grid">
         <SurveyLibrary surveys={recentSurveys} loading={loading} hasError={Boolean(error)} />
         <aside className="dashboard-aside">
-          <GettingStartedCard />
+          <CollectionStatusCard metrics={metrics} loading={loading} />
           <div className="tip-card"><div className="tip-icon"><Sparkles size={18} aria-hidden="true" /></div><div className="tip-copy"><span className="tip-label">작은 팁</span><h3>좋은 설문은 짧고 명확해요</h3><p>한 번에 하나씩 묻고, 질문의 목적을 분명하게 정하면 더 좋은 답변을 얻을 수 있어요.</p></div></div>
         </aside>
       </div>
@@ -248,18 +244,18 @@ function SurveyRow({ survey }) {
   );
 }
 
-function GettingStartedCard() {
+function CollectionStatusCard({ metrics, loading }) {
   return (
     <section className="getting-started-card">
-      <div className="getting-started-heading"><span className="getting-started-icon"><Zap size={16} fill="currentColor" aria-hidden="true" /></span><span>MVP 주요 흐름</span></div>
-      <h2>설문부터 결과까지</h2>
-      <p>설문 생성과 공개 응답 흐름을 확인해 보세요.</p>
-      <ol className="roadmap-list">
-        <li className="roadmap-current"><span className="roadmap-marker"><Check size={13} aria-hidden="true" /></span><span><strong>설문 제작·발행</strong><small>완료</small></span></li>
-        <li className="roadmap-current"><span className="roadmap-marker"><Check size={13} aria-hidden="true" /></span><span><strong>공개 응답 저장</strong><small>코드 연결 · 배포 확인 필요</small></span></li>
-        <li className="roadmap-current"><span className="roadmap-marker"><BarChart3 size={13} aria-hidden="true" /></span><span><strong>결과 분석·권한 점검</strong><small>코드 연결 · 배포 확인 필요</small></span></li>
-      </ol>
-      <Link to="/results" className="text-link">응답 분석 보기 <ArrowRight size={15} aria-hidden="true" /></Link>
+      <h2>응답 수집 현황</h2>
+      {metrics ? <>
+        <p>수집 중인 설문 {numberFormatter.format(metrics.published)}개 · 마감한 설문 {numberFormatter.format(metrics.closed)}개</p>
+        {metrics.responses > 0
+          ? <Link to="/results" className="text-link">모은 응답 {numberFormatter.format(metrics.responses)}건 분석하기 <ArrowRight size={15} aria-hidden="true" /></Link>
+          : metrics.surveys > 0
+            ? <Link to="/surveys" className="text-link">{metrics.published ? '내 설문에서 응답 링크 확인하기' : '내 설문에서 수집 시작하기'} <ArrowRight size={15} aria-hidden="true" /></Link>
+            : <Link to="/surveys/new" className="text-link">첫 설문 만들기 <ArrowRight size={15} aria-hidden="true" /></Link>}
+      </> : <p>{loading ? '수집 현황을 확인하고 있어요.' : '위의 다시 시도 버튼으로 현황을 확인해 주세요.'}</p>}
     </section>
   );
 }
