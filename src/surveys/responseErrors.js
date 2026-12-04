@@ -8,7 +8,7 @@ export function submissionIssue(error) {
   };
   if (!error?.code || /fetch|network|timeout/i.test(error.message ?? '')) return {
     action: 'retry',
-    message: '제출 완료 여부를 확인할 수 없어요. 입력한 답은 이 화면에 있어요. 중복 제출을 피하려면 설문을 보낸 사람에게 접수 여부를 확인해 주세요.',
+    message: '접수 여부를 확인할 수 없어요. 연결을 확인한 뒤 같은 답변으로 다시 제출해 주세요. 이미 접수됐다면 기존 접수를 확인해 드려요.',
   };
   return {
     action: 'retry',

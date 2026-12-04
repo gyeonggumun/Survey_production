@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { clearEditorDraft, editorDraftKey, readEditorDraft, storeEditorDraft } from './editorDraft.js';
 import { restoreResponseDraft, saveResponseDraft } from './responseDraft.js';
+import { readPendingSubmission, storePendingSubmission } from './pendingSubmission.js';
 
 function useStorage(t, name) {
   const data = new Map();
@@ -16,6 +17,17 @@ function useStorage(t, name) {
     else delete globalThis[name];
   });
 }
+
+test('미확인 제출은 설문별로 같은 키와 원래 답변을 복구하고 접수 후 지운다', t => {
+  useStorage(t, 'sessionStorage');
+  const request = { key: crypto.randomUUID(), answers: [{ question_id: 'memo', value: '첫 답변' }] };
+  storePendingSubmission('first', request);
+  const restored = readPendingSubmission('first');
+  assert.deepEqual(restored, request);
+  assert.equal(readPendingSubmission('second'), null);
+  storePendingSubmission('first', null);
+  assert.equal(readPendingSubmission('first'), null);
+});
 
 test('편집 초안은 계정과 설문별로 복구하고 저장한 버전만 지운다', t => {
   useStorage(t, 'localStorage');

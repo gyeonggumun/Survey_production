@@ -4,6 +4,7 @@ import { CheckCircle2, LoaderCircle, Send } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase.js';
 import { responseDraftEntries, restoreResponseDraft, saveResponseDraft } from './responseDraft.js';
+import { readPendingSubmission, storePendingSubmission } from './pendingSubmission.js';
 import { linkUnavailable, loadFailure, submissionIssue } from './responseErrors.js';
 import { getRequiredProgress } from './requiredProgress.js';
 import './surveys.css';
@@ -26,6 +27,8 @@ function PublicSurveyForm({ surveyId }) {
   const [answers, setAnswers] = useState({});
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const inFlight = useRef(false);
+  const [pending, setPending] = useState(() => readPendingSubmission(surveyId));
   const [error, setError] = useState('');
   const [issue, setIssue] = useState(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -134,11 +137,12 @@ function PublicSurveyForm({ surveyId }) {
 
   const submit = async (event) => {
     event.preventDefault();
-    if (issue?.action === 'reload') { reloadSurvey(); return; }
+    if (inFlight.current) return;
+    if (!pending && issue?.action === 'reload') { reloadSurvey(); return; }
     setIssue(null);
 
     // 필수 질문이 비어 있으면 제출 전에 알려주고 해당 질문으로 포커스를 이동합니다.
-    if (missingIds.size) {
+    if (!pending && missingIds.size) {
       // 포커스가 이동할 때 보조 기술도 필드에 연결된 오류 문구를 읽을 수 있게 합니다.
       flushSync(() => setShowMissing(true));
       const [firstMissing] = missingIds;
@@ -153,22 +157,30 @@ function PublicSurveyForm({ surveyId }) {
       return;
     }
 
+    inFlight.current = true;
     setSubmitting(true);
-    // RPC가 요구하는 질문 ID와 답변 값 배열로 변환합니다.
-    const payload = questions.map((question) => ({
-      question_id: question.id,
-      value: question.type === 'multiple'
-        ? (answers[question.id] ?? [])
-        : (answers[question.id] ?? ''),
-    }));
-
     try {
-      // 서버 측 RPC가 발행 상태, 질문 종류, 선택지와 필수 입력을 최종 검증합니다.
-      const { error: submitError } = await supabase.rpc('submit_survey_response', {
+      const request = pending ?? {
+        key: crypto.randomUUID(),
+        answers: questions.map(question => ({
+          question_id: question.id,
+          value: answers[question.id] ?? (question.type === 'multiple' ? [] : ''),
+        })),
+      };
+      if (!pending) {
+        setPending(request);
+        setStorageFailed(!storePendingSubmission(surveyId, request));
+      }
+      const { data: receipt, error: submitError } = await supabase.rpc('submit_survey_response_once', {
         p_survey_id: surveyId,
-        p_answers: payload,
+        p_answers: request.answers,
+        p_submission_key: request.key,
       });
       if (submitError) {
+        if (['22023', '42501'].includes(submitError.code)) {
+          storePendingSubmission(surveyId, null);
+          setPending(null);
+        }
         if (submitError.code === '42501') {
           try {
             if (await isCollectionClosed(surveyId)) setClosed(true);
@@ -181,19 +193,19 @@ function PublicSurveyForm({ surveyId }) {
         setIssue(submissionIssue(submitError));
         return;
       }
+      if (!receipt) throw new Error('Missing receipt');
       saveResponseDraft(surveyId, [], {});
+      storePendingSubmission(surveyId, null);
+      setPending(null);
       setSubmitted(true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (cause) {
       setIssue(submissionIssue(cause));
     } finally {
+      inFlight.current = false;
       setSubmitting(false);
     }
   };
-
-  if (loading) {
-    return <main className="public-survey-shell"><div className="survey-loading" role="status"><LoaderCircle className="survey-spinner" size={22} /> 설문을 불러오고 있어요…</div></main>;
-  }
 
   if (submitted) {
     return (
@@ -207,6 +219,19 @@ function PublicSurveyForm({ surveyId }) {
         </section>
       </main>
     );
+  }
+
+  if (pending) {
+    return <main className="public-survey-shell"><section className="public-survey-card">
+      <h1>{submitting ? '응답을 제출하고 있어요' : '응답 접수를 확인해 주세요'}</h1>
+      <p role="status">{submitting ? '접수 결과를 기다리고 있어요.' : issue?.message || '이 탭에 확인 중인 제출이 있어요. 같은 답변으로 다시 시도하면 한 번만 접수돼요.'}</p>
+      {storageFailed && <p>탭을 새로고침하거나 닫으면 제출 정보를 잃을 수 있어요. 이 화면에서 다시 시도해 주세요.</p>}
+      {!submitting && <button className="survey-button survey-button-primary" type="button" onClick={submit}>같은 답변으로 다시 제출</button>}
+    </section></main>;
+  }
+
+  if (loading) {
+    return <main className="public-survey-shell"><div className="survey-loading" role="status"><LoaderCircle className="survey-spinner" size={22} /> 설문을 불러오고 있어요…</div></main>;
   }
 
   if (closed) {
