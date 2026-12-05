@@ -43,6 +43,20 @@ test('편집 초안은 계정과 설문별로 복구하고 저장한 버전만 �
   assert.equal(readEditorDraft(key), null);
 });
 
+test('다른 탭이 공유 초안을 갱신해도 현재 탭의 편집본부터 복구한다', t => {
+  useStorage(t, 'sessionStorage');
+  useStorage(t, 'localStorage');
+  const key = editorDraftKey('alice', 'survey');
+  const base = JSON.stringify({ title: '최초', description: '', questions: [], plan: null });
+  const snapshot = JSON.stringify({ ...JSON.parse(base), title: '내 탭' });
+  const other = JSON.stringify({ ...JSON.parse(base), title: '다른 탭' });
+  storeEditorDraft(key, { base, snapshot, at: 1 });
+  localStorage.setItem(key, JSON.stringify({ base, snapshot: other, at: 2 }));
+  assert.equal(readEditorDraft(key).snapshot, snapshot);
+  clearEditorDraft(key, snapshot);
+  assert.equal(readEditorDraft(key).snapshot, other);
+});
+
 test('응답은 현재 질문과 선택지에 맞게 복구하고 제출 후 비운다', t => {
   useStorage(t, 'sessionStorage');
   const questions = [

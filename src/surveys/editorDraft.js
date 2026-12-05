@@ -10,9 +10,9 @@ function parseSnapshot(snapshot) {
   return draft;
 }
 
-export function readEditorDraft(key) {
+function readFrom(storage, key) {
   try {
-    const record = JSON.parse(localStorage.getItem(key));
+    const record = JSON.parse(globalThis[storage].getItem(key));
     if (!record || !Number.isFinite(record.at) || !parseSnapshot(record.base)) return null;
     const draft = parseSnapshot(record.snapshot);
     return draft ? { ...record, draft } : null;
@@ -21,17 +21,27 @@ export function readEditorDraft(key) {
   }
 }
 
+export function readEditorDraft(key) {
+  return readFrom('sessionStorage', key) ?? readFrom('localStorage', key);
+}
+
 export function storeEditorDraft(key, record) {
-  try {
-    localStorage.setItem(key, JSON.stringify(record));
-    return true;
-  } catch {
-    return false;
+  const value = JSON.stringify(record);
+  let stored = false;
+  for (const storage of ['sessionStorage', 'localStorage']) {
+    try {
+      globalThis[storage].setItem(key, value);
+      stored = true;
+    } catch { /* Use the other storage when available. */ }
   }
+  return stored;
 }
 
 export function clearEditorDraft(key, snapshot) {
-  try {
-    if (JSON.parse(localStorage.getItem(key))?.snapshot === snapshot) localStorage.removeItem(key);
-  } catch { /* Storage may be disabled. */ }
+  for (const storage of ['sessionStorage', 'localStorage']) {
+    try {
+      const target = globalThis[storage];
+      if (JSON.parse(target.getItem(key))?.snapshot === snapshot) target.removeItem(key);
+    } catch { /* Storage may be disabled. */ }
+  }
 }
