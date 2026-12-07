@@ -5,7 +5,7 @@ export function localDateKey(value) {
   if (!value) return '';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '';
-  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'),
+  return [String(date.getFullYear()).padStart(4, '0'), String(date.getMonth() + 1).padStart(2, '0'),
     String(date.getDate()).padStart(2, '0')].join('-');
 }
 
@@ -15,6 +15,50 @@ export function presetPeriod(preset, today = new Date()) {
   if (preset === 'month') start.setDate(1);
   else start.setDate(start.getDate() - (preset === 'week' ? 6 : 29));
   return { start: localDateKey(start), end: localDateKey(today) };
+}
+
+const periodPresets = ['all', 'week', '30days', 'month', 'custom'];
+
+function validDateKey(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000')) return false;
+  const time = Date.parse(value);
+  return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
+}
+
+export function readResultPeriod(params, today) {
+  const selected = params.get('period');
+  const preset = periodPresets.includes(selected) ? selected : 'all';
+  if (preset !== 'custom') return { preset, ...presetPeriod(preset, today), invalid: false };
+  const start = params.get('start') ?? '';
+  const end = params.get('end') ?? '';
+  const validStart = validDateKey(start);
+  const validEnd = validDateKey(end);
+  return {
+    preset, start: validStart ? start : '', end: validEnd ? end : '',
+    invalid: !validStart || !validEnd || start > end,
+  };
+}
+
+export function writeResultPeriod(params, preset, { start, end } = {}) {
+  const next = new URLSearchParams(params);
+  next.delete('start');
+  next.delete('end');
+  if (preset === 'all') next.delete('period');
+  else next.set('period', preset);
+  if (preset === 'custom') {
+    if (start) next.set('start', start);
+    if (end) next.set('end', end);
+  }
+  return next;
+}
+
+// 조회 범위는 브라우저 현지 날짜를 기준으로 마지막 날 다음 자정 직전까지입니다.
+export function resultPeriodBounds(start, end) {
+  const from = new Date(`${start}T00:00:00`);
+  const nextDate = new Date(Date.parse(end) + dayMs).toISOString().split('T')[0];
+  const nextDay = new Date(`${nextDate}T00:00:00`);
+  const timestamp = date => date.toISOString().replace(/^\+0*/, '');
+  return { from: timestamp(from), before: timestamp(nextDay) };
 }
 
 export function filterResults(responses, answers, start, end) {

@@ -12,11 +12,11 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { supabase } from '../lib/supabase.js';
 import { summarizeQuestion } from './resultAnalytics.js';
-import { filterResults, presetPeriod } from './resultPeriod.js';
+import { filterResults, presetPeriod, readResultPeriod, resultPeriodBounds, writeResultPeriod } from './resultPeriod.js';
 import { loadAllRows, loadAnswersForResponses } from './resultPagination.js';
 import { downloadResponsesCsv } from './resultExport.js';
 import { createSurveyCopyPayload } from './surveyCopy.js';
@@ -271,9 +271,28 @@ function SurveyLivePreview({ title, description, questions }) {
   );
 }
 
+function useResultPeriod() {
+  const [params, setParams] = useSearchParams();
+  const period = readResultPeriod(params);
+  const setPreset = preset => setParams(writeResultPeriod(params, preset,
+    preset === 'custom' ? (period.start ? period : presetPeriod('month')) : undefined));
+  const setCustom = dates => setParams(writeResultPeriod(params, 'custom', dates), { replace: true });
+  return { ...period, search: params.toString(), setPreset, setCustom };
+}
+
+function FilteredResponsesEmpty({ onReset }) {
+  return <div className="survey-empty-state"><h2>선택한 기간에 응답이 없어요</h2><button type="button" className="survey-button survey-button-secondary" onClick={onReset}>전체 기간 보기</button></div>;
+}
+
 export function SurveyResponsesPage() {
   const { surveyId } = useParams();
+  const period = useResultPeriod();
+  return <SurveyResponses key={JSON.stringify([surveyId, period.start, period.end, period.invalid])} surveyId={surveyId} period={period} />;
+}
+
+function SurveyResponses({ surveyId, period }) {
   const { user } = useAuth();
+  const { start, end, invalid, search, setPreset } = period;
   const [survey, setSurvey] = useState(null);
   const [questions, setQuestions] = useState([]);
   const [responses, setResponses] = useState([]);
@@ -304,10 +323,19 @@ export function SurveyResponsesPage() {
         setLoading(false);
         return;
       }
+      if (invalid) {
+        setSurvey(surveyData);
+        setLoading(false);
+        return;
+      }
+      const responseQuery = supabase.from('responses').select('id, submitted_at', { count: 'exact' }).eq('survey_id', surveyId);
+      if (start && end) {
+        const { from, before } = resultPeriodBounds(start, end);
+        responseQuery.gte('submitted_at', from).lt('submitted_at', before);
+      }
       const [questionResult, responseResult] = await Promise.all([
         supabase.from('questions').select('id, prompt, type, position').eq('survey_id', surveyId).order('position', { ascending: true }),
-        supabase.from('responses').select('id, submitted_at', { count: 'exact' }).eq('survey_id', surveyId)
-          .order('submitted_at', { ascending: false }).order('id', { ascending: false })
+        responseQuery.order('submitted_at', { ascending: false }).order('id', { ascending: false })
           .range((page - 1) * RESPONSES_PER_PAGE, page * RESPONSES_PER_PAGE - 1),
       ]);
       if (!active) return;
@@ -338,9 +366,13 @@ export function SurveyResponsesPage() {
       setTotalResponses(responseResult.count ?? responseRows.length);
       setLoading(false);
     }
-    loadResponses();
+    loadResponses().catch(() => {
+      if (!active) return;
+      setError('응답 결과를 불러오지 못했어요.');
+      setLoading(false);
+    });
     return () => { active = false; };
-  }, [page, surveyId, user?.id]);
+  }, [page, surveyId, user?.id, start, end, invalid]);
 
   const responseAnswers = (responseId) => answers.filter((answer) => answer.response_id === responseId);
 
@@ -350,9 +382,11 @@ export function SurveyResponsesPage() {
   return (
     <section className="survey-page">
       <div className="survey-editor-heading">
-        <div><Link className="survey-back-link" to={`/surveys/${surveyId}`}><ArrowLeft size={15} />설문 미리보기</Link><h1>응답 결과</h1><p>{survey.title} · 총 {totalResponses}건</p></div>
-        <div className="survey-editor-actions"><Link className="survey-button survey-button-secondary" to={`/results/${surveyId}`}><BarChart3 size={15} />요약 분석</Link><Link className="survey-button survey-button-secondary" to={`/surveys/${surveyId}/edit`}>설문 편집<ArrowRight size={16} /></Link></div>
+        <div><Link className="survey-back-link" to={`/surveys/${surveyId}`}><ArrowLeft size={15} />설문 미리보기</Link><h1>응답 결과</h1><p>{survey.title}</p></div>
+        <div className="survey-editor-actions"><Link className="survey-button survey-button-secondary" to={{ pathname: `/results/${surveyId}`, search }}><BarChart3 size={15} />요약 분석</Link><Link className="survey-button survey-button-secondary" to={`/surveys/${surveyId}/edit`}>설문 편집<ArrowRight size={16} /></Link></div>
       </div>
+      {invalid ? <DatabaseNotice>요약 분석에서 시작일과 종료일을 확인해 주세요.</DatabaseNotice> :
+        <p role="status">{start ? start + ' ~ ' + end : '전체 기간'} · 응답 {totalResponses}건</p>}
       {responses.length ? (
         <div className="survey-response-list">
           {responses.map((response, index) => (
@@ -369,7 +403,8 @@ export function SurveyResponsesPage() {
             </article>
           ))}
         </div>
-      ) : <div className="survey-empty-state"><span className="survey-empty-icon"><FileText size={25} /></span><h2>아직 제출된 응답이 없어요</h2><p>공개 응답 링크를 공유하면 제출 결과가 여기에 표시됩니다.</p><SurveyShareLink surveyId={surveyId} /></div>}
+      ) : invalid ? null : start ? <FilteredResponsesEmpty onReset={() => setPreset('all')} /> :
+        <div className="survey-empty-state"><span className="survey-empty-icon"><FileText size={25} /></span><h2>아직 제출된 응답이 없어요</h2><p>공개 응답 링크를 공유하면 제출 결과가 여기에 표시됩니다.</p><SurveyShareLink surveyId={surveyId} /></div>}
       {totalResponses > RESPONSES_PER_PAGE && <nav className="survey-pagination" aria-label="응답 페이지"><span>{page} / {Math.ceil(totalResponses / RESPONSES_PER_PAGE)} 페이지</span><div><button className="survey-button survey-button-secondary" type="button" disabled={page === 1} onClick={() => setPage((current) => current - 1)}>이전</button><button className="survey-button survey-button-secondary" type="button" disabled={page >= Math.ceil(totalResponses / RESPONSES_PER_PAGE)} onClick={() => setPage((current) => current + 1)}>다음</button></div></nav>}
     </section>
   );
@@ -499,10 +534,7 @@ export function ResultsDetailPage() {
 
 function ResultsReport({ survey, ownerId, questions, allResponses, allAnswers }) {
   const surveyId = survey.id;
-  const [preset, setPreset] = useState('all');
-  const [custom, setCustom] = useState(() => presetPeriod('month'));
-  const { start, end } = preset === 'custom' ? custom : presetPeriod(preset);
-  const invalid = preset === 'custom' && (!start || !end || start > end || start.length !== 10 || end.length !== 10);
+  const { preset, start, end, invalid, search, setPreset, setCustom } = useResultPeriod();
   const { responses, answers } = useMemo(() => invalid ? { responses: [], answers: [] } :
     filterResults(allResponses, allAnswers, start, end), [allResponses, allAnswers, start, end, invalid]);
   const questionSummaries = useMemo(
@@ -514,9 +546,9 @@ function ResultsReport({ survey, ownerId, questions, allResponses, allAnswers })
     <section className="survey-page">
       <div className="survey-editor-heading">
         <div><Link className="survey-back-link" to="/results"><ArrowLeft size={15} />응답 분석</Link><h1>{survey.title}</h1><p>전체 응답 {allResponses.length}건 · 질문 {questions.length}개</p></div>
-        <div className="survey-editor-actions">{responses.length > 0 && <button className="survey-button survey-button-secondary" type="button" onClick={() => downloadResponsesCsv(survey.title, questions, responses, answers)}><Download size={15} />응답 CSV 내려받기</button>}<Link className="survey-button survey-button-secondary" to={`/surveys/${surveyId}/responses`}>개별 응답 보기<ArrowRight size={15} /></Link><Link className="survey-button survey-button-secondary" to={`/surveys/${surveyId}/edit`}>설문 편집<ArrowRight size={15} /></Link></div>
+        <div className="survey-editor-actions">{responses.length > 0 && <button className="survey-button survey-button-secondary" type="button" onClick={() => downloadResponsesCsv(survey.title, questions, responses, answers)}><Download size={15} />응답 CSV 내려받기</button>}<Link className="survey-button survey-button-secondary" to={{ pathname: `/surveys/${surveyId}/responses`, search }}>개별 응답 보기<ArrowRight size={15} /></Link><Link className="survey-button survey-button-secondary" to={`/surveys/${surveyId}/edit`}>설문 편집<ArrowRight size={15} /></Link></div>
       </div>
-      {allResponses.length > 0 && <section className="survey-result-card insights-panel" aria-label="응답 기간 필터">
+      <section className="survey-result-card insights-panel" aria-label="응답 기간 필터">
         <div className="insights-controls">
           <label>분석 기간<select value={preset} onChange={event => setPreset(event.target.value)}>
             <option value="all">전체 기간</option><option value="week">최근 7일</option>
@@ -529,7 +561,7 @@ function ResultsReport({ survey, ownerId, questions, allResponses, allAnswers })
         </div>
         {invalid ? <p role="alert">시작일과 종료일을 날짜 순서대로 입력해 주세요.</p> :
           <p role="status">{start ? start + ' ~ ' + end : '전체 기간'} · 응답 {responses.length}건</p>}
-      </section>}
+      </section>
       {responses.length > 0 && <div className="results-summary-grid" aria-label="응답 요약"><article className="results-summary-card"><span className="results-summary-icon"><BarChart3 size={18} /></span><span>기간 내 응답</span><strong>{responses.length}</strong></article><article className="results-summary-card"><span className="results-summary-icon results-summary-icon-blue"><FileText size={18} /></span><span>질문 수</span><strong>{questions.length}</strong></article><article className="results-summary-card"><span className="results-summary-icon results-summary-icon-orange"><FileText size={18} /></span><span>최근 응답</span><strong className="results-date-value">{responses[0]?.submitted_at && !Number.isNaN(new Date(responses[0].submitted_at).getTime()) ? new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(responses[0].submitted_at)) : '시간 정보 없음'}</strong></article></div>}
       <CustomerInsights surveyId={surveyId} title={survey.title} ownerId={ownerId} questions={questions} answers={answers} responses={responses} start={start} end={end} />
       {responses.length > 0 ? questionSummaries.map((question, index) => (
@@ -541,7 +573,7 @@ function ResultsReport({ survey, ownerId, questions, allResponses, allAnswers })
             <div className="survey-result-options">{question.options.map(({ label, count, percentage }) => <div className="survey-result-option" key={label}><div className="survey-result-option-label"><span>{label}</span><strong>{count}명 <small>({percentage}%)</small></strong></div><div className="survey-result-bar"><span style={{ width: `${percentage}%` }} /></div></div>)}{question.type === 'multiple' && <p className="survey-result-footnote">복수 선택 비율은 응답자 기준이며, 합계가 100%를 넘을 수 있습니다.</p>}</div>
           )}
         </article>
-      )) : invalid ? null : allResponses.length ? <div className="survey-empty-state"><h2>선택한 기간에 응답이 없어요</h2><button type="button" className="survey-button survey-button-secondary" onClick={() => setPreset('all')}>전체 기간 보기</button></div> : <div className="survey-empty-state"><span className="survey-empty-icon"><BarChart3 size={25} /></span><h2>아직 제출된 응답이 없어요</h2><p>공개 응답 링크를 공유하면 질문별 결과가 여기에 표시됩니다.</p></div>}
+      )) : invalid ? null : start ? <FilteredResponsesEmpty onReset={() => setPreset('all')} /> : <div className="survey-empty-state"><span className="survey-empty-icon"><BarChart3 size={25} /></span><h2>아직 제출된 응답이 없어요</h2><p>공개 응답 링크를 공유하면 질문별 결과가 여기에 표시됩니다.</p></div>}
       {responses.length > 0 && <div className="survey-result-time-card"><h2>최근 제출</h2>{responses.slice(0, 10).map((response) => <time key={response.id}>{response.submitted_at && !Number.isNaN(new Date(response.submitted_at).getTime()) ? new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(response.submitted_at)) : '시간 정보 없음'}</time>)}</div>}
     </section>
   );
