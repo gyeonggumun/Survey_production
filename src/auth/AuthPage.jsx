@@ -47,9 +47,9 @@ function getAuthErrorMessage(error) {
 }
 
 function getSafeReturnPath(location) {
-  const pathname = location.state?.from?.pathname;
+  const { pathname, search } = location.state?.from ?? {};
   return typeof pathname === 'string' && pathname.startsWith('/') && pathname !== '/auth'
-    ? pathname
+    ? { pathname, search: typeof search === 'string' && search.startsWith('?') ? search : '' }
     : '/';
 }
 
