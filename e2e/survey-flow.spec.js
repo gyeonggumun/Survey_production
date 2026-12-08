@@ -1,0 +1,66 @@
+import { randomUUID } from 'node:crypto';
+import { createClient } from '@supabase/supabase-js';
+import { expect, test } from '@playwright/test';
+
+test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에 반영된다', async ({ page, browser, baseURL }) => {
+  const testId = randomUUID();
+  const email = `survey-${testId}@example.com`;
+  const password = `Test!9a${testId}`;
+  const title = `자동 점검 설문 ${testId.slice(0, 8)}`;
+  const prompt = '어떤 안내가 도움이 되었나요?';
+  const option = '선택지 1';
+  const client = createClient(process.env.VITE_SUPABASE_URL, process.env.VITE_SUPABASE_ANON_KEY, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  const registration = await client.auth.signUp({ email, password });
+  expect(registration.error, '테스트 계정 준비').toBeNull();
+  expect(registration.data.session, '로컬 DB의 즉시 로그인 설정').toBeTruthy();
+
+  await test.step('작성자가 로그인해 설문을 저장하고 발행한다', async () => {
+    await page.goto('/auth');
+    await page.getByLabel('이메일', { exact: true }).fill(email);
+    await page.getByLabel('비밀번호', { exact: true }).fill(password);
+    await page.getByRole('button', { name: '로그인', exact: true }).click();
+    await page.getByRole('link', { name: '새 설문 만들기' }).first().click();
+    await page.getByLabel('설문 제목').fill(title);
+    await page.getByLabel('질문 내용', { exact: true }).fill(prompt);
+    await page.getByRole('button', { name: '임시 저장', exact: true }).click();
+    await expect(page).toHaveURL(/\/surveys\/[a-f0-9-]+\/edit$/);
+    await page.getByRole('button', { name: '발행하기', exact: true }).click();
+    await expect(page.getByRole('link', { name: '링크 열기' })).toBeVisible();
+  });
+
+  const shareUrl = new URL(await page.getByRole('link', { name: '링크 열기' }).getAttribute('href'));
+  expect(shareUrl.origin).toBe(baseURL);
+  expect(shareUrl.pathname).toMatch(/^\/s\/[a-f0-9-]+$/);
+
+  await test.step('세션을 공유하지 않는 브라우저에서 공개 설문에 응답한다', async () => {
+    const guest = await browser.newContext();
+    try {
+      const respondent = await guest.newPage();
+      await respondent.goto(shareUrl.href);
+      await expect(respondent.getByRole('heading', { name: title, exact: true })).toBeVisible();
+      await respondent.getByText(option, { exact: true }).click();
+      await respondent.getByRole('button', { name: '응답 제출하기' }).click();
+      await expect(respondent.getByRole('heading', { name: '응답을 제출했어요' })).toBeVisible();
+    } finally {
+      await guest.close();
+    }
+  });
+
+  await test.step('작성자가 저장된 응답과 집계 결과를 확인한다', async () => {
+    await page.getByRole('link', { name: '응답 결과 보기' }).click();
+    await expect(page.getByRole('heading', { name: '응답 결과', exact: true })).toBeVisible();
+    await expect(page.getByText(option, { exact: true })).toBeVisible();
+
+    const summary = page.waitForResponse(response =>
+      response.url().endsWith('/rest/v1/rpc/get_survey_result_summary') && response.request().method() === 'POST');
+    await page.getByRole('link', { name: '요약 분석' }).click();
+    const result = await summary;
+    expect(result.ok(), '마이그레이션으로 설치한 분석 RPC').toBeTruthy();
+    expect(await result.json()).toMatchObject({ count: 1, allCount: 1 });
+    await expect(page.getByRole('region', { name: '응답 기간 필터' }).getByRole('status')).toHaveText('전체 기간 · 응답 1건');
+    const question = page.getByRole('article').filter({ has: page.getByRole('heading', { name: prompt }) });
+    await expect(question.getByText('100%', { exact: false })).toBeVisible();
+  });
+});
