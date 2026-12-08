@@ -10,6 +10,7 @@ import {
   FileText,
   LoaderCircle,
   Plus,
+  RotateCcw,
   Trash2,
 } from 'lucide-react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -45,6 +46,12 @@ function DatabaseNotice({ children, tone = 'error' }) {
 }
 
 export function SurveyListPage() {
+  const [params] = useSearchParams();
+  const showTrash = params.get('view') === 'trash';
+  return <SurveyList key={showTrash ? 'trash' : 'active'} showTrash={showTrash} />;
+}
+
+function SurveyList({ showTrash }) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [surveys, setSurveys] = useState([]);
@@ -52,9 +59,9 @@ export function SurveyListPage() {
   const [loadError, setLoadError] = useState('');
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
-  const [deletingId, setDeletingId] = useState('');
+  const [movingId, setMovingId] = useState('');
   const [copyingId, setCopyingId] = useState('');
-  const [reloadKey, setReloadKey] = useState(0);
+  const [notice, setNotice] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -66,23 +73,26 @@ export function SurveyListPage() {
       }
       setLoading(true);
       setLoadError('');
-      const { data, error } = await supabase
-        .from('surveys')
-        .select('id, title, description, status, created_at, updated_at')
-        .eq('owner_id', user.id)
-        .order('updated_at', { ascending: false });
+      const { data, error } = showTrash
+        ? await supabase.rpc('list_trashed_surveys').order('trashed_at', { ascending: false })
+        : await supabase.from('surveys').select('id, title, description, status, updated_at')
+          .eq('owner_id', user.id).order('updated_at', { ascending: false });
       if (!active) return;
       if (error) {
-        setLoadError(errorText(error, '설문 목록을 불러오지 못했어요. SQL 스키마가 적용되었는지 확인해 주세요.'));
+        setLoadError(showTrash ? '휴지통을 불러오지 못했어요. 잠시 후 다시 열어 주세요.' : '설문 목록을 불러오지 못했어요.');
         setSurveys([]);
       } else {
         setSurveys(data ?? []);
       }
       setLoading(false);
     }
-    loadSurveys();
+    loadSurveys().catch(() => {
+      if (!active) return;
+      setLoadError('설문을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.');
+      setLoading(false);
+    });
     return () => { active = false; };
-  }, [user?.id, reloadKey]);
+  }, [user?.id, showTrash]);
 
   const visibleSurveys = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase('ko');
@@ -93,13 +103,27 @@ export function SurveyListPage() {
     });
   }, [filter, query, surveys]);
 
-  const deleteSurvey = async (survey) => {
-    if (!window.confirm(`“${survey.title || '제목 없는 설문'}”을(를) 삭제할까요? 질문과 응답도 함께 삭제되며 되돌릴 수 없어요.`)) return;
-    setDeletingId(survey.id);
-    const { error } = await supabase.from('surveys').delete().eq('id', survey.id).eq('owner_id', user.id);
-    setDeletingId('');
-    if (error) setLoadError(errorText(error, '설문을 삭제하지 못했어요.'));
-    else setReloadKey((value) => value + 1);
+  const moveSurvey = async (survey) => {
+    if (movingId) return;
+    if (!showTrash && !window.confirm(`“${survey.title || '제목 없는 설문'}”을(를) 휴지통으로 옮길까요? 응답 수집은 중단되며, 휴지통에서 질문과 응답을 함께 복구할 수 있어요.`)) return;
+    setMovingId(survey.id);
+    setLoadError('');
+    setNotice('');
+    try {
+      const { data: status, error } = await supabase.rpc('set_survey_trashed', {
+        p_survey_id: survey.id,
+        p_trashed: !showTrash,
+      });
+      if (error) throw error;
+      setSurveys(current => current.filter(item => item.id !== survey.id));
+      setNotice(showTrash
+        ? (status === 'closed' ? '설문을 복구했어요. 편집 화면에서 응답 수집을 재개할 수 있어요.' : '설문을 복구했어요. 내 설문에서 확인할 수 있어요.')
+        : '휴지통으로 옮겼어요. 질문과 응답은 함께 보관됩니다.');
+    } catch {
+      setLoadError(showTrash ? '설문을 복구하지 못했어요. 잠시 후 다시 시도해 주세요.' : '설문을 휴지통으로 옮기지 못했어요. 잠시 후 다시 시도해 주세요.');
+    } finally {
+      setMovingId('');
+    }
   };
 
   const copySurvey = async (survey) => {
@@ -126,20 +150,26 @@ export function SurveyListPage() {
       <div className="survey-page-heading">
         <div>
           <span className="survey-eyebrow">WORKSPACE</span>
-          <h1>내 설문</h1>
-          <p>직접 만든 설문을 저장하고 관리해요.</p>
+          <h1>{showTrash ? '휴지통' : '내 설문'}</h1>
+          <p>{showTrash ? '휴지통에 옮긴 설문을 질문·응답과 함께 복구할 수 있어요.' : '직접 만든 설문을 저장하고 관리해요.'}</p>
         </div>
-        <Link className="survey-button survey-button-primary" to="/surveys/new"><Plus size={17} />새 설문 만들기</Link>
+        <div className="survey-editor-actions">
+          {showTrash ? <Link className="survey-button survey-button-secondary" to="/surveys"><ArrowLeft size={16} />내 설문으로</Link> : <>
+            <Link className="survey-button survey-button-secondary" to="/surveys?view=trash"><Trash2 size={16} />휴지통</Link>
+            <Link className="survey-button survey-button-primary" to="/surveys/new"><Plus size={17} />새 설문 만들기</Link>
+          </>}
+        </div>
       </div>
 
       {loadError && <DatabaseNotice>{loadError}</DatabaseNotice>}
+      {notice && <DatabaseNotice tone="success">{notice}</DatabaseNotice>}
       <div className="survey-list-panel">
         <div className="survey-list-tools">
-          <div className="survey-filter-group" role="group" aria-label="설문 상태 필터">
+          {!showTrash && <div className="survey-filter-group" role="group" aria-label="설문 상태 필터">
             {Object.entries({ all: '전체', ...statusLabels }).map(([value, label]) => (
               <button key={value} className={filter === value ? 'survey-filter survey-filter-active' : 'survey-filter'} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>
             ))}
-          </div>
+          </div>}
           <label className="survey-search-field">
             <span className="sr-only">설문 검색</span>
             <input type="search" placeholder="제목 또는 설명 검색" value={query} onChange={(event) => setQuery(event.target.value)} />
@@ -154,19 +184,31 @@ export function SurveyListPage() {
               <article className="survey-list-item" key={survey.id}>
                 <div className="survey-list-icon"><FileText size={19} /></div>
                 <div className="survey-list-copy">
-                  <Link to={`/surveys/${survey.id}`} className="survey-list-title">{survey.title || '제목 없는 설문'}</Link>
-                  <span className="survey-list-description">{survey.description || '설명 없음'} · 수정 {formatDate(survey.updated_at)}</span>
+                  {showTrash
+                    ? <strong className="survey-list-title">{survey.title || '제목 없는 설문'}</strong>
+                    : <Link to={`/surveys/${survey.id}`} className="survey-list-title">{survey.title || '제목 없는 설문'}</Link>}
+                  <span className="survey-list-description">{survey.description || '설명 없음'} · {showTrash ? '이동' : '수정'} {formatDate(showTrash ? survey.trashed_at : survey.updated_at)}</span>
                 </div>
-                <span className={`survey-status survey-status-${survey.status}`}><span />{statusLabels[survey.status] ?? '상태 확인 필요'}</span>
+                {!showTrash && <span className={`survey-status survey-status-${survey.status}`}><span />{statusLabels[survey.status] ?? '상태 확인 필요'}</span>}
                 <div className="survey-list-actions">
+                  {showTrash ? <button className="survey-button survey-button-secondary" type="button" disabled={Boolean(movingId)} onClick={() => moveSurvey(survey)} aria-label={`${survey.title || '제목 없는 설문'} 복구`}>
+                    {movingId === survey.id ? <LoaderCircle className="survey-spinner" size={16} /> : <RotateCcw size={16} />}복구
+                  </button> : <>
                   <Link className="survey-icon-action" to={`/surveys/${survey.id}`} aria-label={`${survey.title} 미리보기`} title="미리보기"><span className="sr-only">미리보기</span><FileText size={17} /></Link>
                   <Link className="survey-icon-action" to={`/surveys/${survey.id}/edit`} aria-label={`${survey.title} 수정`} title="수정"><span className="sr-only">수정</span><ArrowRight size={17} /></Link>
                   <button className="survey-icon-action" type="button" disabled={copyingId === survey.id} onClick={() => copySurvey(survey)} aria-label={`${survey.title} 복제`} title="복제"><span className="sr-only">복제</span>{copyingId === survey.id ? <LoaderCircle className="survey-spinner" size={16} /> : <Copy size={16} />}</button>
                   <Link className="survey-icon-action" to={`/surveys/${survey.id}/responses`} aria-label={`${survey.title} 응답 결과`} title="응답 결과"><span className="sr-only">응답 결과</span><BarChart3 size={16} /></Link>
-                  <button className="survey-icon-action survey-delete-action" type="button" disabled={deletingId === survey.id} onClick={() => deleteSurvey(survey)} aria-label={`${survey.title} 삭제`} title="삭제"><span className="sr-only">삭제</span><Trash2 size={16} /></button>
+                  <button className="survey-icon-action survey-delete-action" type="button" disabled={Boolean(movingId)} onClick={() => moveSurvey(survey)} aria-label={`${survey.title || '제목 없는 설문'} 휴지통으로 이동`} title="휴지통으로 이동">{movingId === survey.id ? <LoaderCircle className="survey-spinner" size={16} /> : <Trash2 size={16} />}</button>
+                  </>}
                 </div>
               </article>
             ))}
+          </div>
+        ) : showTrash ? (
+          <div className="survey-empty-state">
+            <span className="survey-empty-icon"><Trash2 size={25} /></span>
+            <h2>{surveys.length ? '검색 결과가 없어요' : '휴지통이 비어 있어요'}</h2>
+            {surveys.length > 0 && <button className="survey-button survey-button-secondary" type="button" onClick={() => setQuery('')}>검색 초기화</button>}
           </div>
         ) : (
           <div className="survey-empty-state">
