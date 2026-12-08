@@ -1,0 +1,64 @@
+import { useEffect, useState } from 'react';
+import { supabase } from '../lib/supabase.js';
+import { resultPeriodBounds } from './resultPeriod.js';
+
+export const TEXT_ANSWERS_PER_PAGE = 20;
+
+export function resultScope(surveyId, start, end) {
+  const bounds = start && end ? resultPeriodBounds(start, end) : null;
+  return { p_survey_id: surveyId, p_from: bounds?.from ?? null, p_before: bounds?.before ?? null };
+}
+
+export function useResultRpc(name, args) {
+  const query = args ? JSON.stringify(args) : null;
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState(null);
+
+  useEffect(() => {
+    if (!query) return undefined;
+    const controller = new AbortController();
+    async function load() {
+      const { data, error } = await supabase.rpc(name, JSON.parse(query)).abortSignal(controller.signal);
+      if (!controller.signal.aborted) setResult({ name, query, attempt, data, failed: Boolean(error || data === null) });
+    }
+    load().catch(() => {
+      if (!controller.signal.aborted) setResult({ name, query, attempt, failed: true });
+    });
+    return () => controller.abort();
+  }, [name, query, attempt]);
+
+  const current = result?.name === name && result.query === query && result.attempt === attempt ? result : null;
+  return { data: current?.data, failed: current?.failed, loading: Boolean(query && !current), retry: () => setAttempt(value => value + 1) };
+}
+
+export async function loadResultExport(scope, signal, questionIds) {
+  const responses = [];
+  const answers = [];
+  let cursor = null;
+  while (true) {
+    signal.throwIfAborted();
+    const { data, error } = await supabase.rpc('get_survey_export_rows', {
+      ...scope,
+      p_after_time: cursor?.submitted_at ?? null,
+      p_after_id: cursor?.id ?? null,
+      p_question_ids: questionIds ?? null,
+    }).abortSignal(signal);
+    if (error) throw error;
+    if (!data.length) return { responses, answers };
+    for (const row of data) {
+      responses.push({ id: row.id, submitted_at: row.submitted_at });
+      answers.push(...row.answers);
+    }
+    cursor = data.at(-1);
+  }
+}
+
+export function summarizeCounts(question, stats) {
+  const total = stats?.total ?? 0;
+  const counts = stats?.counts ?? {};
+  const options = (question.options ?? []).map(label => {
+    const count = Object.hasOwn(counts, label) ? counts[label] : 0;
+    return { label, count, percentage: total ? Math.round(100 * count / total) : 0 };
+  });
+  return { ...question, total, options };
+}

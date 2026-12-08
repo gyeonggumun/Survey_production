@@ -80,7 +80,11 @@ export function trendBuckets(responses, start, end) {
       counts.set(date, (counts.get(date) ?? 0) + 1);
     }
   }
-  const dates = [...counts.keys()].sort();
+  return bucketDailyCounts(Object.fromEntries(counts), start, end);
+}
+
+export function bucketDailyCounts(counts, start, end) {
+  const dates = Object.keys(counts).sort();
   if (!dates.length) return [];
   const first = Date.parse(start || dates[0]);
   const last = Date.parse(end || dates.at(-1));
@@ -90,6 +94,6 @@ export function trendBuckets(responses, start, end) {
   const buckets = Array.from({ length: Math.ceil(length / width) }, (_, index) => ({
     start: keyAt(index * width), end: keyAt(Math.min((index + 1) * width, length) - 1), count: 0,
   }));
-  for (const [date, count] of counts) buckets[Math.floor((Date.parse(date) - first) / (width * dayMs))].count += count;
+  for (const date of dates) buckets[Math.floor((Date.parse(date) - first) / (width * dayMs))].count += counts[date];
   return buckets;
 }

@@ -1,12 +1,15 @@
 import { useMemo, useState } from 'react';
 import { compareGroups } from './groupAnalytics.js';
-import { trendBuckets } from './resultPeriod.js';
+import { bucketDailyCounts } from './resultPeriod.js';
 import { downloadGroupCsv } from './resultExport.js';
 import { readPlan, resolvePlan } from './analysisPlan.js';
+import { loadResultExport, summarizeCounts, useResultRpc } from './resultQueries.js';
+import ResultCsvButton from './ResultCsvButton.jsx';
+import ResultTextAnswers from './ResultTextAnswers.jsx';
 import './customer-insights.css';
 
-function SubmissionTrend({ responses, start, end }) {
-  const days = useMemo(() => trendBuckets(responses, start, end), [responses, start, end]);
+function SubmissionTrend({ counts, start, end }) {
+  const days = useMemo(() => bucketDailyCounts(counts, start, end), [counts, start, end]);
   if (!days.length) return null;
   const max = Math.max(...days.map(day => day.count));
   return (
@@ -26,13 +29,14 @@ function SubmissionTrend({ responses, start, end }) {
   );
 }
 
-function GroupResults({ rows, target }) {
-  if (target.type === 'text') return rows.map(({ label, size, summary }) => (
-    <details className="insights-comments" key={JSON.stringify(label)}>
-      <summary>{label ?? '분류 질문 미응답'} · 의견 {summary.total}건 / 그룹 {size}명</summary>
-      {summary.total ? <ul>{summary.textAnswers.map(answer => <li key={answer.id}>{answer.value}</li>)}</ul> : <p>작성된 의견이 없습니다.</p>}
-    </details>
-  ));
+function GroupResults({ rows, target, basisId, scope }) {
+  if (target.type === 'text') return rows.map(({ label, size, summary }) => {
+    const heading = `${label ?? '분류 질문 미응답'} · 의견 ${summary.total}건 / 그룹 ${size}명`;
+    return summary.total
+      ? <ResultTextAnswers key={JSON.stringify([scope, basisId, target.id, label])} label={heading}
+          scope={scope} questionId={target.id} basisId={basisId} group={label} total={summary.total} />
+      : <p key={JSON.stringify(label)}>{heading}</p>;
+  });
   return (
     <div className="insights-table" tabIndex={0} role="region" aria-label="분야별 비교표">
       <table>
@@ -56,7 +60,7 @@ function GroupResults({ rows, target }) {
   );
 }
 
-export default function CustomerInsights({ questions, responses, answers, ownerId, surveyId, title, start, end }) {
+export default function CustomerInsights({ questions, report, scope, ownerId, surveyId, title, start, end }) {
   const [initialPlan] = useState(() => resolvePlan(questions, readPlan(ownerId, surveyId)));
   const [basisId, setBasisId] = useState(initialPlan?.basisId ?? '');
   const [targetId, setTargetId] = useState(initialPlan?.targetId ?? '');
@@ -64,12 +68,30 @@ export default function CustomerInsights({ questions, responses, answers, ownerI
   const basis = choices.find(question => question.id === basisId) ?? choices[0];
   const targets = questions.filter(question => question.id !== basis?.id);
   const target = targets.find(question => question.id === targetId) ?? targets[0];
-  const rows = useMemo(() => basis && target ? compareGroups(basis, target, answers, responses) : [],
-    [basis, target, answers, responses]);
-  if (!responses.length) return null;
+  const { data, loading, failed, retry } = useResultRpc('get_survey_group_summary',
+    report?.count && basis && target ? { ...scope, p_basis_id: basis.id, p_target_id: target.id } : null);
+  if (!report?.count) return null;
+
+  const groups = new Map((data ?? []).map(group => [group.label, group]));
+  const labels = [...(basis?.options ?? [])];
+  if (groups.has(null)) labels.push(null);
+  const rows = target ? labels.map(label => {
+    const group = groups.get(label);
+    return { label, size: group?.size ?? 0, summary: summarizeCounts(target, group) };
+  }) : [];
+
+  async function downloadComparison(signal) {
+    let exportRows = rows;
+    if (target.type === 'text') {
+      const { responses, answers } = await loadResultExport(scope, signal, [basis.id, target.id]);
+      exportRows = compareGroups(basis, target, answers, responses);
+    }
+    signal.throwIfAborted();
+    downloadGroupCsv(title, start, end, basis, target, exportRows);
+  }
   return (
     <>
-      <SubmissionTrend responses={responses} start={start} end={end} />
+      <SubmissionTrend counts={report.days} start={start} end={end} />
       <section className="survey-result-card insights-panel">
         <h2>분야별 응답 비교</h2>
         {basis && target ? <>
@@ -83,9 +105,12 @@ export default function CustomerInsights({ questions, responses, answers, ownerI
             </select></label>
           </div>
           {basis.type === 'multiple' && <p>여러 분야를 선택한 응답자는 선택한 그룹마다 포함됩니다.</p>}
-          <GroupResults rows={rows} target={target} />
-          <button className="survey-button survey-button-secondary" type="button"
-            onClick={() => downloadGroupCsv(title, start, end, basis, target, rows)}>그룹 비교표 CSV 내려받기</button>
+          {loading && <p role="status">분야별 결과를 불러오고 있어요…</p>}
+          {failed && <div role="alert">분야별 결과를 불러오지 못했어요. <button className="survey-button survey-button-secondary" type="button" onClick={retry}>다시 불러오기</button></div>}
+          {data && !failed && <>
+            <GroupResults rows={rows} target={target} basisId={basis.id} scope={scope} />
+            <ResultCsvButton key={JSON.stringify([scope, basis.id, target.id])} onDownload={downloadComparison}>그룹 비교표 CSV 내려받기</ResultCsvButton>
+          </>}
           {target.type === 'multiple' && <p>복수 선택이므로 한 그룹의 비율 합계가 100%를 넘을 수 있습니다.</p>}
         </> : <p>분야별 비교에는 그룹을 나눌 선택형 질문과 비교할 질문이 하나씩 필요합니다.</p>}
       </section>
