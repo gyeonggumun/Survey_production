@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 import { resultPeriodBounds } from './resultPeriod.js';
+import { loadCompatibleResult, loadResultRows, RESULT_FUNCTION_MISSING } from './resultCompatibility.js';
 
-export const TEXT_ANSWERS_PER_PAGE = 20;
+export { TEXT_ANSWERS_PER_PAGE } from './resultCompatibility.js';
 
 export function resultScope(surveyId, start, end) {
   const bounds = start && end ? resultPeriodBounds(start, end) : null;
@@ -18,8 +19,13 @@ export function useResultRpc(name, args) {
     if (!query) return undefined;
     const controller = new AbortController();
     async function load() {
-      const { data, error } = await supabase.rpc(name, JSON.parse(query)).abortSignal(controller.signal);
-      if (!controller.signal.aborted) setResult({ name, query, attempt, data, failed: Boolean(error || data === null) });
+      const params = JSON.parse(query);
+      const { data, error } = await supabase.rpc(name, params).abortSignal(controller.signal);
+      if (error && error.code !== RESULT_FUNCTION_MISSING) throw error;
+      const report = error?.code === RESULT_FUNCTION_MISSING
+        ? await loadCompatibleResult(supabase, name, params, controller.signal)
+        : data;
+      if (!controller.signal.aborted) setResult({ name, query, attempt, data: report, failed: report === null });
     }
     load().catch(() => {
       if (!controller.signal.aborted) setResult({ name, query, attempt, failed: true });
@@ -43,6 +49,7 @@ export async function loadResultExport(scope, signal, questionIds) {
       p_after_id: cursor?.id ?? null,
       p_question_ids: questionIds ?? null,
     }).abortSignal(signal);
+    if (error?.code === RESULT_FUNCTION_MISSING) return loadResultRows(supabase, scope, signal, questionIds);
     if (error) throw error;
     if (!data.length) return { responses, answers };
     for (const row of data) {

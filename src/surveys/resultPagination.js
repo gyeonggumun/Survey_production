@@ -14,15 +14,16 @@ export async function loadAllRows(makeQuery, batchSize = ROW_BATCH_SIZE) {
   }
 }
 
-export async function loadAnswersForResponses(client, responseIds) {
+export async function loadAnswersForResponses(client, responseIds, { signal, questionIds } = {}) {
   const answers = [];
   for (let index = 0; index < responseIds.length; index += RESPONSE_ID_BATCH_SIZE) {
     const ids = responseIds.slice(index, index + RESPONSE_ID_BATCH_SIZE);
-    const rows = await loadAllRows(() => client.from('answers')
-      .select('response_id, question_id, value')
-      .in('response_id', ids)
-      .order('response_id', { ascending: true })
-      .order('question_id', { ascending: true }));
+    const rows = await loadAllRows(() => {
+      const query = client.from('answers').select('response_id, question_id, value').in('response_id', ids);
+      if (questionIds) query.in('question_id', questionIds);
+      if (signal) query.abortSignal(signal);
+      return query.order('response_id', { ascending: true }).order('question_id', { ascending: true });
+    });
     answers.push(...rows);
   }
   return answers;
