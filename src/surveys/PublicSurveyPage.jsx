@@ -222,8 +222,9 @@ function PublicSurveyForm({ surveyId }) {
   }
 
   if (pending) {
+    const heading = issue?.action === 'rate-limited' ? '잠시 후 다시 제출해 주세요' : '응답 접수를 확인해 주세요';
     return <main className="public-survey-shell"><section className="public-survey-card">
-      <h1>{submitting ? '응답을 제출하고 있어요' : '응답 접수를 확인해 주세요'}</h1>
+      <h1>{submitting ? '응답을 제출하고 있어요' : heading}</h1>
       <p role="status">{submitting ? '접수 결과를 기다리고 있어요.' : issue?.message || '이 탭에 확인 중인 제출이 있어요. 같은 답변으로 다시 시도하면 한 번만 접수돼요.'}</p>
       {storageFailed && <p>탭을 새로고침하거나 닫으면 제출 정보를 잃을 수 있어요. 이 화면에서 다시 시도해 주세요.</p>}
       {!submitting && <button className="survey-button survey-button-primary" type="button" onClick={submit}>같은 답변으로 다시 제출</button>}

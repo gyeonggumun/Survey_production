@@ -4,6 +4,7 @@ import { submissionIssue } from './responseErrors.js';
 import { responseDraftEntries, restoreResponseDraft } from './responseDraft.js';
 
 test('서버가 답변을 거절하면 실패 원인에 맞는 다음 동작을 제공한다', () => {
+  assert.equal(submissionIssue({ code: 'PT429' }).action, 'rate-limited');
   assert.equal(submissionIssue({ code: '22023' }).action, 'reload');
   const unavailable = submissionIssue({ code: 'PGRST202', message: 'missing submit_survey_response in schema cache' });
   assert.equal(unavailable.action, 'retry');
