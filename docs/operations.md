@@ -26,7 +26,9 @@
 
 1. PR에서 `npm run build`와 관련 테스트 결과를 확인합니다. 새 DB migration은 대상 프로젝트와 SQL, 데이터 영향, 백업을 먼저 점검합니다.
 2. `supabase db push --dry-run`으로 적용 목록을 확인한 다음, 필요할 때 실제 마이그레이션을 적용합니다. 앱과 DB가 함께 바뀌면 구버전·신버전 앱 모두에서 작동하는 순서로 나누어 배포합니다.
-3. `main` 푸시 후 Vercel 배포가 `Ready`인지 확인하고, 로그인→설문 생성·발행→비로그인 응답→소유자 결과 확인을 테스트합니다. 실제 운영 응답을 테스트에 사용하거나 삭제하지 않습니다.
+3. `main` 푸시 후 Vercel 배포가 `Ready`인지 확인합니다. 운영 배포 성공 이벤트가 오면 GitHub Actions의 **설문 발행부터 응답 분석까지** 작업이 실행됩니다. Vercel 접속을 확인하고, 배포한 커밋의 빌드를 격리된 Supabase에서 로그인 → 설문 생성·발행 → 비로그인 응답 → 작성자 결과 확인까지 검사합니다.
+
+이 브라우저 검증은 PR과 수동 실행에서도 사용할 수 있습니다. 로컬에서 실행하려면 Docker에서 `supabase start`를 실행하고 `npx playwright install chromium`으로 브라우저를 설치합니다. `VITE_SUPABASE_URL=http://127.0.0.1:55321`과 로컬 Supabase의 공개 키를 `VITE_SUPABASE_ANON_KEY`로 지정한 뒤 `npm run test:e2e`를 실행합니다. 테스트 계정과 응답은 로컬 DB에 생성됩니다.
 
 ## 장애 대응
 

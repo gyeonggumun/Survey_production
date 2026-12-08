@@ -1,0 +1,27 @@
+project_id = "moa-survey-e2e"
+
+[api]
+port = 55321
+
+[db]
+port = 55322
+shadow_port = 55320
+major_version = 17
+
+[db.seed]
+enabled = false
+
+[studio]
+enabled = false
+
+[inbucket]
+enabled = false
+
+[analytics]
+enabled = false
+
+[auth]
+site_url = "http://127.0.0.1:4179"
+
+[auth.email]
+enable_confirmations = false
