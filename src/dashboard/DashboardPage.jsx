@@ -33,7 +33,7 @@ async function loadDashboardData(userId) {
     supabase.from('surveys').select('id', { count: 'exact', head: true }).eq('owner_id', userId).eq('status', 'closed'),
     supabase.from('surveys').select('id', { count: 'exact', head: true }).eq('owner_id', userId).eq('status', 'published'),
     supabase.from('surveys').select('id', { count: 'exact', head: true }).eq('owner_id', userId).eq('status', 'draft'),
-    supabase.from('responses').select('id', { count: 'exact', head: true }),
+    supabase.from('responses').select('id', { count: 'exact', head: true }).eq('is_spam', false),
     supabase.from('surveys')
       .select('id, title, description, status, updated_at')
       .eq('owner_id', userId)
@@ -51,6 +51,7 @@ async function loadDashboardData(userId) {
   const responseCounts = await Promise.all(recentRows.map(async (survey) => {
     const { count, error } = await supabase.from('responses')
       .select('id', { count: 'exact', head: true })
+      .eq('is_spam', false)
       .eq('survey_id', survey.id);
     if (error) throw error;
     return [survey.id, count ?? 0];

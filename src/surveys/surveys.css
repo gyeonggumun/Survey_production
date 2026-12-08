@@ -164,6 +164,7 @@
 .survey-page .survey-response-card { padding: 18px 20px; border: 1px solid #e7ede9; border-radius: 12px; background: #fff; }
 .survey-page .survey-response-card > h2 { margin: 0; color: #3c5547; font-size: 12px; }
 .survey-page .survey-response-card > time { display: block; margin-top: 5px; color: #92a097; font-size: 9px; }
+.survey-response-moderation { margin-top: 14px; }
 .survey-page .survey-response-answers { display: grid; gap: 10px; margin-top: 14px; }
 .survey-page .survey-response-answer { display: grid; gap: 5px; padding-top: 10px; border-top: 1px solid #eff3f0; }
 .survey-page .survey-response-answer > strong { color: #66796d; font-size: 10px; }
