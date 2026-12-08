@@ -38,8 +38,19 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
     const guest = await browser.newContext();
     try {
       const respondent = await guest.newPage();
+      const calls = [];
+      respondent.on('response', response => {
+        const url = new URL(response.url());
+        if (url.pathname.startsWith('/rest/v1/')) calls.push(`${url.pathname} ${response.status()}`);
+      });
+      respondent.on('pageerror', error => calls.push(error.message));
       await respondent.goto(shareUrl.href);
-      await expect(respondent.getByRole('heading', { name: title, exact: true })).toBeVisible();
+      try {
+        await expect(respondent.getByRole('heading', { name: title, exact: true })).toBeVisible();
+      } catch (error) {
+        const screen = await respondent.locator('main').innerText({ timeout: 2_000 }).catch(() => '공개 설문 화면이 열리지 않음');
+        throw new Error(`공개 설문 화면: ${screen.slice(0, 350)}\nAPI 및 화면 오류: ${calls.join(', ')}`, { cause: error });
+      }
       await respondent.getByText(option, { exact: true }).click();
       await respondent.getByRole('button', { name: '응답 제출하기' }).click();
       await expect(respondent.getByRole('heading', { name: '응답을 제출했어요' })).toBeVisible();
