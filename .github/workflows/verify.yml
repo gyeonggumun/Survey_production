@@ -42,9 +42,6 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-      - name: 운영 배포와 Supabase 주소 접근 확인
-        if: github.event_name == 'deployment_status'
-        run: node scripts/check-production.mjs
       - run: npm ci
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
@@ -69,3 +66,5 @@ jobs:
         run: docker exec -i supabase_db_moa-survey-e2e psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/checks/survey_reports.sql
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - name: 별도 데이터베이스에서 백업 복원 검증
+        run: bash scripts/check-backup-restore.sh

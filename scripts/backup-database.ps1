@@ -32,7 +32,8 @@ if (Test-Path -LiteralPath $archive) {
   throw "백업 파일이 이미 있습니다: $archive"
 }
 
-& $dump.Source --format=custom --no-owner --no-acl --schema=public --schema=auth --file=$archive
+& $dump.Source --format=custom --schema=public --schema=auth --schema=extensions `
+  --schema=survey_link_internal --schema=supabase_migrations --file=$archive
 if ($LASTEXITCODE -ne 0) {
   Remove-Item -LiteralPath $archive -ErrorAction SilentlyContinue
   throw 'pg_dump가 실패했습니다. 연결 정보와 데이터베이스 권한을 확인하세요.'
