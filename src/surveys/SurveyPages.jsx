@@ -23,6 +23,7 @@ import { loadResultExport, resultScope, summarizeCounts, useResultRpc } from './
 import { createSurveyCopyPayload } from './surveyCopy.js';
 import SurveyShareLink from './SurveyShareLink.jsx';
 import CustomerInsights from './CustomerInsights.jsx';
+import { formatRatingAverage, isRatingScale } from './ratingScale.js';
 import { loadAnalysisPlan } from './analysisPlan.js';
 import ResultCsvButton from './ResultCsvButton.jsx';
 import ResultTextAnswers from './ResultTextAnswers.jsx';
@@ -669,6 +670,7 @@ function ResultsReport({ survey, questions, analysisSettings }) {
         return (
         <article className="survey-result-card" key={question.id}>
           <header className="survey-result-heading"><span className="survey-result-number">질문 {String(index + 1).padStart(2, '0')}</span><h2>{question.prompt}</h2><span className="survey-result-response-count">응답 {question.total}건</span></header>
+          {isRatingScale(item) && question.total > 0 && <p className="survey-result-footnote">평균 {formatRatingAverage(question)}</p>}
           {question.type === 'text' ? (
             question.total > 0 ? <ResultTextAnswers key={scopeKey} label={`주관식 응답 ${question.total}건 보기`}
               scope={scope} questionId={question.id} total={question.total} /> : <p className="survey-result-empty">아직 주관식 응답이 없어요.</p>

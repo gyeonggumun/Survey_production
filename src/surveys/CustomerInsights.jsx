@@ -3,6 +3,7 @@ import { compareGroups } from './groupAnalytics.js';
 import { bucketDailyCounts } from './resultPeriod.js';
 import { downloadGroupCsv } from './resultExport.js';
 import { resolvePlan } from './analysisPlan.js';
+import { formatRatingAverage, isRatingScale } from './ratingScale.js';
 import { loadResultExport, summarizeCounts, useResultRpc } from './resultQueries.js';
 import ResultCsvButton from './ResultCsvButton.jsx';
 import ResultTextAnswers from './ResultTextAnswers.jsx';
@@ -42,11 +43,13 @@ function GroupResults({ rows, target, basisId, scope }) {
       <table>
         <caption>{target.prompt} · 그룹 내 유효 응답자 기준</caption>
         <thead><tr><th scope="col">분야</th><th scope="col">답변 / 그룹 인원</th>
+          {isRatingScale(target) && <th scope="col">평균</th>}
           {target.options.map(option => <th scope="col" key={option}>{option}</th>)}
         </tr></thead>
         <tbody>{rows.map(({ label, size, summary }) => (
           <tr key={JSON.stringify(label)}>
             <th scope="row">{label ?? '분류 질문 미응답'}</th><td>{summary.total} / {size}명</td>
+            {isRatingScale(target) && <td>{formatRatingAverage(summary)}</td>}
             {summary.options.map(({ label: option, count, percentage }) => (
               <td key={option}>
                 {summary.total ? <><strong>{percentage}%</strong> · {count}명

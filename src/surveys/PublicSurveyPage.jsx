@@ -57,7 +57,7 @@ function PublicSurveyForm({ surveyId }) {
       // 공개 응답 화면에서는 발행 상태인 설문만 가져옵니다.
       const { data: surveyData, error: surveyError } = await supabase
         .from('surveys')
-        .select('id, title, description, status')
+        .select('id, title, description, status, closes_at, max_responses')
         .eq('id', surveyId)
         .eq('status', 'published')
         .maybeSingle();
@@ -73,6 +73,19 @@ function PublicSurveyForm({ surveyId }) {
         setLoading(false);
         return;
       }
+
+      if (surveyData.closes_at || surveyData.max_responses) {
+        const ended = await isCollectionClosed(surveyId);
+        if (!active) return;
+        if (ended) {
+          setClosed(true);
+          setSurvey(null);
+          setQuestions([]);
+          setLoading(false);
+          return;
+        }
+      }
+      setClosed(false);
 
       // 질문을 정해진 순서로 불러와 유형별 빈 답변 상태를 준비합니다.
       const { data: questionRows, error: questionError } = await supabase

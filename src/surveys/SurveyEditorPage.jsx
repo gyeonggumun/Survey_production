@@ -4,6 +4,7 @@ import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { supabase } from '../lib/supabase.js';
 import { getSurveyPublishError } from './surveyValidation.js';
+import { ratingOptions } from './ratingScale.js';
 import SurveyShareLink from './SurveyShareLink.jsx';
 import AnalysisPlanner from './AnalysisPlanner.jsx';
 import { loadAnalysisPlan, resolvePlan } from './analysisPlan.js';
@@ -18,10 +19,12 @@ const createId = () => globalThis.crypto?.randomUUID?.() ?? 'xxxxxxxx-xxxx-4xxx-
   return (char === 'x' ? random : (random & 0x3) | 0x8).toString(16);
 });
 const createQuestion = () => ({ id: createId(), prompt: '', type: 'single', required: true, options: ['선택지 1', '선택지 2'] });
-const draftSnapshot = (title, description, questions, plan = null) => JSON.stringify({
+const draftSnapshot = (title, description, questions, plan = null, limits = {}) => JSON.stringify({
   title, description, plan,
   questions: questions.map(({ id, prompt, type, required, options }) => ({ id, prompt, type, required, options })),
+  ...(limits.closesAt || limits.maximum ? { limits } : {}),
 });
+const koreaDateTimeInput = value => value ? new Date(Date.parse(value) + 9 * 60 * 60 * 1000).toISOString().slice(0, 16) : '';
 
 function Notice({ children, tone = 'error' }) {
   return <div className={`survey-notice survey-notice-${tone}`} role={tone === 'error' ? 'alert' : 'status'}>{children}</div>;
@@ -36,6 +39,8 @@ export default function SurveyEditorPage() {
   const skipNextBlockRef = useRef(false);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [closesAt, setClosesAt] = useState('');
+  const [maximum, setMaximum] = useState('');
   const [questions, setQuestions] = useState([]);
   const [status, setStatus] = useState('draft');
   const [loadFailure, setLoadFailure] = useState(null);
@@ -58,7 +63,7 @@ export default function SurveyEditorPage() {
   const [storageFailed, setStorageFailed] = useState(false);
   const lastLocal = useRef(null);
   const plan = resolvePlan(questions, selectedPlan);
-  const snapshot = draftSnapshot(title, description, questions, plan);
+  const snapshot = draftSnapshot(title, description, questions, plan, { closesAt, maximum });
   const hasUnsavedChanges = savedDraft !== null && snapshot !== savedDraft;
   const needsLeaveWarning = hasUnsavedChanges && (storageFailed || lastLocal.current !== snapshot);
   const questionsLocked = responseCount === null || responseCount > 0;
@@ -84,6 +89,7 @@ export default function SurveyEditorPage() {
   const applySnapshot = useCallback((draft) => {
     setTitle(draft.title); setDescription(draft.description);
     setQuestions(draft.questions); setSelectedPlan(draft.plan);
+    setClosesAt(draft.limits?.closesAt ?? ''); setMaximum(draft.limits?.maximum ?? '');
   }, []);
 
   useEffect(() => {
@@ -129,7 +135,8 @@ export default function SurveyEditorPage() {
       }
       // 소유자 조건을 조회에 포함해 본인 설문만 편집기에 불러옵니다.
       const { data: survey, error: surveyError } = await supabase.from('surveys')
-        .select('id, title, description, status, updated_at').eq('id', routeSurveyId).eq('owner_id', user.id).maybeSingle();
+        .select('id, title, description, status, updated_at, closes_at, max_responses')
+        .eq('id', routeSurveyId).eq('owner_id', user.id).maybeSingle();
       if (!active) return;
       if (surveyError || !survey) {
         throw new Error(surveyError ? '설문 정보를 불러오지 못했어요.' : '설문을 찾을 수 없거나 열람 권한이 없어요.');
@@ -146,7 +153,8 @@ export default function SurveyEditorPage() {
       if (questionResult.error || !Array.isArray(questionResult.data)) throw new Error('질문을 불러오지 못했어요.');
       const loadedQuestions = questionResult.data.map((question) => ({ ...question, options: Array.isArray(question.options) ? question.options : [] }));
       setStatus(survey.status ?? 'draft'); setServerSaveTime(survey.updated_at);
-      initialize(draftSnapshot(survey.title ?? '', survey.description ?? '', loadedQuestions, initialPlan),
+      const limits = { closesAt: koreaDateTimeInput(survey.closes_at), maximum: String(survey.max_responses ?? '') };
+      initialize(draftSnapshot(survey.title ?? '', survey.description ?? '', loadedQuestions, initialPlan, limits),
         Boolean(responseResult.error || responseResult.count > 0));
       setResponseCount(responseResult.error ? null : responseResult.count ?? 0);
       if (responseResult.error) setPageError('응답 여부를 확인하지 못해 질문 구조 편집을 제한합니다. 다시 열어 확인해 주세요.');
@@ -175,6 +183,11 @@ export default function SurveyEditorPage() {
     if (!supabase || !user?.id) { setPageError('Supabase 연결 또는 로그인 정보를 확인해 주세요.'); return null; }
     setSaving(true); setPageError(''); setFeedback('');
     try {
+      const deadline = closesAt ? new Date(`${closesAt}:00+09:00`) : null;
+      if (deadline && Number.isNaN(deadline.getTime())) throw new Error('마감 시각을 확인해 주세요.');
+      if (maximum && (!/^\d+$/.test(maximum) || Number(maximum) < 1 || Number(maximum) > 1000000)) {
+        throw new Error('최대 응답 수는 1~1,000,000 사이의 정수로 입력해 주세요.');
+      }
       // 화면 상태를 DB RPC가 받는 질문 형식으로 정규화합니다.
       const payload = questions.map((question) => ({
         id: question.id,
@@ -186,7 +199,7 @@ export default function SurveyEditorPage() {
       // 설문 정보와 질문을 하나의 DB 트랜잭션에서 저장합니다.
       const storedTitle = title.trim() || '제목 없는 설문';
       const storedDescription = description.trim();
-      const { data: saved, error: saveError } = await supabase.rpc('save_survey_with_analysis_plan', {
+      const { data: saved, error: saveError } = await supabase.rpc('save_survey_with_collection_limits', {
         p_survey_id: surveyIdRef.current,
         p_expected_updated_at: serverSaveTime,
         p_title: storedTitle,
@@ -194,12 +207,15 @@ export default function SurveyEditorPage() {
         p_questions: payload,
         p_basis_question_id: plan?.basisId ?? null,
         p_target_question_id: plan?.targetId ?? null,
+        p_closes_at: deadline?.toISOString() ?? null,
+        p_max_responses: maximum ? Number(maximum) : null,
       });
       if (saveError) throw saveError;
       const id = saved.id;
       surveyIdRef.current = id;
-      applySnapshot({ title: storedTitle, description: storedDescription, questions: payload, plan });
-      setSavedDraft(draftSnapshot(storedTitle, storedDescription, payload, plan));
+      const limits = { closesAt, maximum: maximum ? String(Number(maximum)) : '' };
+      applySnapshot({ title: storedTitle, description: storedDescription, questions: payload, plan, limits });
+      setSavedDraft(draftSnapshot(storedTitle, storedDescription, payload, plan, limits));
       clearEditorDraft(key, snapshot);
       setServerSaveTime(saved.updated_at);
 
@@ -217,7 +233,7 @@ export default function SurveyEditorPage() {
       } else setPageError(error?.message || '저장하지 못했어요. 질문 저장용 Supabase migration 적용 여부를 확인해 주세요.');
       return null;
     } finally { setSaving(false); }
-  }, [description, navigate, plan, questions, routeSurveyId, title, user?.id, key, snapshot, applySnapshot, editorReady, conflict, serverSaveTime]);
+  }, [closesAt, maximum, description, navigate, plan, questions, routeSurveyId, title, user?.id, key, snapshot, applySnapshot, editorReady, conflict, serverSaveTime]);
 
   const changePublication = async (nextStatus) => {
     if (!editorReady || conflict) return;
@@ -327,6 +343,11 @@ export default function SurveyEditorPage() {
               <label className="survey-field-label" htmlFor="survey-title">설문 제목</label><input id="survey-title" className="survey-text-input survey-title-input" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={120} placeholder="예: 서비스 이용 경험을 들려주세요" /><div className="survey-input-meta">{title.length}/120자</div>
               <label className="survey-field-label" htmlFor="survey-description">설문 설명 <span>선택</span></label><textarea id="survey-description" aria-describedby="survey-description-help" className="survey-text-input survey-description-input" value={description} onChange={(event) => setDescription(event.target.value)} maxLength={500} placeholder={'수집 목적: 서비스 만족도 개선\n보관 기간: 작성자가 정한 기간\n삭제 문의: 응답자가 연락할 수 있는 문의처'} rows={3} />
               <p className="survey-editor-description-help" id="survey-description-help">응답자에게 공개되는 내용이에요. 실제 수집 목적, 보관 기간, 삭제 문의처를 적어 주세요.</p>
+              <label className="survey-field-label" htmlFor="survey-closes-at">마감 시각 (한국 시간) <span>선택</span></label>
+              <input id="survey-closes-at" className="survey-text-input" type="datetime-local" value={closesAt} onChange={event => setClosesAt(event.target.value)} />
+              <label className="survey-field-label" htmlFor="survey-max-responses">최대 응답 수 <span>선택</span></label>
+              <input id="survey-max-responses" className="survey-text-input" type="number" min="1" max="1000000" step="1" value={maximum} onChange={event => setMaximum(event.target.value)} />
+              <p className="survey-editor-description-help">둘 중 하나에 먼저 도달하면 새 응답 수집을 마감해요. 스팸으로 표시한 응답도 접수 한도에 포함돼요.</p>
             </div>
             <div className="survey-questions-heading"><div><span className="survey-step-number">02</span><div><h2>질문</h2><p>질문 종류와 필수 응답 여부를 설정해요.</p></div></div><button className="survey-button survey-button-secondary survey-add-question" type="button" disabled={questionsLocked} onClick={() => setQuestions((current) => [...current, createQuestion()])}><Plus size={16} />질문 추가</button></div>
             {!questions.length && <div className="survey-no-questions">질문을 추가하면 설문이 완성돼요.</div>}
@@ -341,6 +362,8 @@ export default function SurveyEditorPage() {
               {question.type !== 'text' && <div className="survey-options-editor"><span className="survey-field-label">선택지</span>{(question.options ?? []).map((option, optionIndex) => <div className="survey-option-row" key={`${question.id}-option-${optionIndex}`}><span className={question.type === 'single' ? 'survey-option-control survey-option-radio' : 'survey-option-control'} aria-hidden="true" /><input className="survey-text-input" aria-label={`${index + 1}번 질문 선택지 ${optionIndex + 1}`} value={option} disabled={questionsLocked} maxLength={120} onChange={(event) => updateQuestion(question.id, { options: question.options.map((item, i) => i === optionIndex ? event.target.value : item) })} placeholder={`선택지 ${optionIndex + 1}`} /><button className="survey-icon-action survey-delete-action" type="button" disabled={questionsLocked} onClick={() => updateQuestion(question.id, { options: question.options.filter((_, i) => i !== optionIndex) })} aria-label={`선택지 ${optionIndex + 1} 삭제`}><X size={15} /></button></div>)}<button className="survey-add-option" type="button" disabled={questionsLocked} onClick={() => updateQuestion(question.id, { options: [...(question.options ?? []), ''] })}><Plus size={14} />선택지 추가</button></div>}
             </article>)}</div>
             <button className="survey-add-question-bottom" type="button" disabled={questionsLocked} onClick={() => setQuestions((current) => [...current, createQuestion()])}><Plus size={17} />질문 추가하기</button>
+            <button className="survey-button survey-button-secondary" type="button" disabled={questionsLocked || questions.length >= 100}
+              onClick={() => setQuestions(current => [...current, { ...createQuestion(), prompt: '얼마나 만족하셨나요? (1~5점)', options: [...ratingOptions] }])}><Plus size={17} />만족도 1~5점 질문 추가</button>
             <AnalysisPlanner questions={questions} plan={plan} onChange={setSelectedPlan} locked={questionsLocked} onAddExample={addAnalysisExample} />
           </div>
           <aside className="survey-editor-aside"><div className="survey-editor-card survey-publish-card"><span className="survey-aside-kicker">저장 상태</span><span className={`survey-status survey-status-${status}`}><span />{statusLabels[status]}</span><p>{status === 'published' ? '발행된 설문이에요. 질문 저장 시 응답 이력을 보호합니다.' : status === 'closed' ? '수집한 응답은 결과 화면에서 볼 수 있어요.' : '임시 저장한 설문은 나만 볼 수 있어요.'}</p><button className="survey-button survey-button-primary survey-full-button" type="button" onClick={saveSurvey} disabled={isBusy || conflict}><Save size={16} />{saving ? '저장 중…' : '변경 내용 저장'}</button><Link className="survey-back-link survey-aside-back" to="/surveys"><ArrowLeft size={14} />목록으로 돌아가기</Link>{status !== 'draft' && routeSurveyId && <Link className="survey-back-link survey-aside-back" to={`/surveys/${routeSurveyId}/responses`}><ArrowRight size={14} />응답 결과 보기</Link>}</div>
