@@ -21,6 +21,7 @@ async function runAuthAction(action) {
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
+  const [recoveryUserId, setRecoveryUserId] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -33,8 +34,12 @@ export function AuthProvider({ children }) {
     // 로그인, 로그아웃, 토큰 갱신 등 세션 변경을 구독합니다.
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
       if (!isMounted) return;
+      if (event === 'PASSWORD_RECOVERY' && window.location.pathname === '/reset-password') {
+        setRecoveryUserId(session?.user.id ?? null);
+      }
+      if (event === 'SIGNED_OUT' || event === 'USER_UPDATED') setRecoveryUserId(null);
       setUser(session?.user ?? null);
       setIsLoading(false);
     });
@@ -60,14 +65,18 @@ export function AuthProvider({ children }) {
 
   const value = useMemo(() => ({
     user,
+    canResetPassword: Boolean(user && user.id === recoveryUserId),
     isLoading,
     isConfigured: isSupabaseConfigured,
     signIn: (credentials) => runAuthAction((auth) => auth.signInWithPassword(credentials)),
     signUp: (credentials) => runAuthAction((auth) => auth.signUp(credentials)),
+    resendSignupEmail: (email, emailRedirectTo) => runAuthAction((auth) => auth.resend({
+      type: 'signup', email, options: { emailRedirectTo },
+    })),
     signOut: () => runAuthAction((auth) => auth.signOut()),
     requestPasswordReset: (email, options) => runAuthAction((auth) => auth.resetPasswordForEmail(email, options)),
     updatePassword: (password) => runAuthAction((auth) => auth.updateUser({ password })),
-  }), [user, isLoading]);
+  }), [user, isLoading, recoveryUserId]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

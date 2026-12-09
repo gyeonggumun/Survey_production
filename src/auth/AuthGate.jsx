@@ -38,7 +38,8 @@ export default function AuthGate() {
   if (location.pathname === '/reset-password') return <AuthPage key="reset-password" />;
 
   if (location.pathname === '/auth') {
-    return user ? <Navigate to="/" replace /> : <AuthPage key="auth" />;
+    const recoveryRequest = new URLSearchParams(location.search).get('mode') === 'forgot';
+    return user && !recoveryRequest ? <Navigate to="/" replace /> : <AuthPage key={recoveryRequest ? 'forgot' : 'auth'} />;
   }
 
   if (location.pathname === '/' && !user) return <WelcomePage />;

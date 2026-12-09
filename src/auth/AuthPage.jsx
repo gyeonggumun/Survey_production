@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowRight,
   Check,
@@ -14,6 +14,15 @@ import {
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from './AuthContext.jsx';
 import './AuthPage.css';
+
+const authModes = {
+  login: ['다시 만나 반가워요', '이메일과 비밀번호로 로그인해 작업을 이어가세요.', '로그인'],
+  signup: ['새 계정을 만들어요', '이메일 주소를 등록하고 모아 설문을 시작해 보세요.', '계정 만들기'],
+  forgot: ['비밀번호를 다시 설정해요', '가입한 이메일로 재설정 링크를 보내 드려요.', '재설정 링크 보내기'],
+  resend: ['가입 확인 메일을 다시 보내요', '가입할 때 입력한 이메일 주소를 알려 주세요.', '가입 확인 메일 다시 보내기'],
+  'reset-password': ['새 비밀번호를 입력해요', '계정에 사용할 새 비밀번호를 입력해 주세요.', '비밀번호 변경하기'],
+};
+const checkInbox = '메일이 보이지 않으면 스팸함도 확인해 주세요.';
 
 function getAuthErrorMessage(error) {
   const code = String(error?.code ?? '').toLowerCase();
@@ -37,13 +46,13 @@ function getAuthErrorMessage(error) {
   if (code.includes('redirect_to_not_allowed') || message.includes('redirect url')) {
     return 'Supabase 인증 설정에서 현재 사이트 주소를 허용된 리디렉션 URL에 추가해 주세요.';
   }
-  if (code.includes('over_email_send_rate_limit') || message.includes('rate limit')) {
-    return '요청이 잠시 많습니다. 잠시 후 다시 시도해 주세요.';
+  if (code.includes('over_email_send_rate_limit') || code.includes('over_request_rate_limit') || error?.status === 429 || message.includes('rate limit')) {
+    return '요청이 잠시 많아요. 잠시 기다린 뒤 다시 요청해 주세요.';
   }
   if (message.includes('failed to fetch') || message.includes('network')) {
     return 'Supabase에 연결할 수 없습니다. 연결 정보와 네트워크를 확인해 주세요.';
   }
-  return '요청을 처리하지 못했어요. Supabase Auth 설정을 확인한 뒤 다시 시도해 주세요.';
+  return '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.';
 }
 
 function getSafeReturnPath(location) {
@@ -54,10 +63,14 @@ function getSafeReturnPath(location) {
 }
 
 export default function AuthPage() {
-  const { user, isConfigured, signIn, signUp, requestPasswordReset, updatePassword } = useAuth();
+  const { canResetPassword, isConfigured, signIn, signUp, resendSignupEmail, requestPasswordReset, updatePassword } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const [mode, setMode] = useState(location.pathname === '/reset-password' ? 'reset-password' : new URLSearchParams(location.search).get('mode') === 'signup' ? 'signup' : 'login');
+  const [mode, setMode] = useState(() => {
+    if (location.pathname === '/reset-password') return 'reset-password';
+    const requested = new URLSearchParams(location.search).get('mode');
+    return ['signup', 'forgot', 'resend'].includes(requested) ? requested : 'login';
+  });
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [passwordConfirmation, setPasswordConfirmation] = useState('');
@@ -65,6 +78,28 @@ export default function AuthPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [noticeMessage, setNoticeMessage] = useState('');
+  const [mailCooldown, setMailCooldown] = useState(null);
+  const [remainingSeconds, setRemainingSeconds] = useState(0);
+  const emailOnly = mode === 'forgot' || mode === 'resend';
+  const resetUnavailable = mode === 'reset-password' && !canResetPassword;
+  const waitingForMail = (emailOnly || mode === 'signup') &&
+    remainingSeconds > 0 && mailCooldown?.email === email.trim().toLowerCase();
+  const [heading, description, submitLabel] = authModes[mode];
+
+  useEffect(() => {
+    if (!mailCooldown) return;
+    const timer = window.setInterval(() => {
+      const seconds = Math.max(0, Math.ceil((mailCooldown.until - Date.now()) / 1000));
+      setRemainingSeconds(seconds);
+      if (!seconds) window.clearInterval(timer);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [mailCooldown]);
+
+  function startMailCooldown(recipient) {
+    setMailCooldown({ email: recipient.toLowerCase(), until: Date.now() + 60_000 });
+    setRemainingSeconds(60);
+  }
 
   const chooseMode = (nextMode) => {
     setMode(nextMode);
@@ -74,6 +109,8 @@ export default function AuthPage() {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (isSubmitting || waitingForMail || resetUnavailable) return;
+    const recipient = email.trim();
     setErrorMessage('');
     setNoticeMessage('');
 
@@ -84,23 +121,22 @@ export default function AuthPage() {
 
     setIsSubmitting(true);
     try {
-      if (mode === 'forgot') {
-        const { error } = await requestPasswordReset(email.trim(), {
-          redirectTo: `${window.location.origin}/reset-password`,
-        });
+      if (emailOnly) {
+        const { error } = mode === 'forgot'
+          ? await requestPasswordReset(recipient, { redirectTo: `${window.location.origin}/reset-password` })
+          : await resendSignupEmail(recipient, window.location.origin);
         if (error) {
           setErrorMessage(getAuthErrorMessage(error));
           return;
         }
-        setNoticeMessage('해당 이메일로 가입된 계정이 있다면 비밀번호 재설정 링크를 보냈어요. 메일함을 확인해 주세요.');
+        startMailCooldown(recipient);
+        setNoticeMessage(mode === 'forgot'
+          ? `해당 이메일로 가입된 계정이 있다면 재설정 링크를 보냈어요. ${checkInbox}`
+          : `이메일 확인이 필요한 계정이 있다면 가입 확인 메일을 다시 보냈어요. ${checkInbox}`);
         return;
       }
 
       if (mode === 'reset-password') {
-        if (!user) {
-          setErrorMessage('재설정 링크가 유효하지 않거나 만료됐어요. 로그인 화면에서 새 링크를 요청해 주세요.');
-          return;
-        }
         const { error } = await updatePassword(password);
         if (error) {
           setErrorMessage(getAuthErrorMessage(error));
@@ -114,7 +150,7 @@ export default function AuthPage() {
 
       if (mode === 'signup') {
         const { data, error } = await signUp({
-          email: email.trim(),
+          email: recipient,
           password,
           options: { emailRedirectTo: window.location.origin },
         });
@@ -129,14 +165,15 @@ export default function AuthPage() {
           return;
         }
 
-        setNoticeMessage('가입 요청을 받았어요. 이메일 인증이 설정되어 있다면 인증을 완료한 뒤 로그인해 주세요.');
+        startMailCooldown(recipient);
+        setNoticeMessage(`가입 요청을 받았어요. 이메일로 받은 링크를 열어 가입을 확인해 주세요. ${checkInbox}`);
         setMode('login');
         setPassword('');
         setPasswordConfirmation('');
         return;
       }
 
-      const { data, error } = await signIn({ email: email.trim(), password });
+      const { data, error } = await signIn({ email: recipient, password });
       if (error) {
         setErrorMessage(getAuthErrorMessage(error));
         return;
@@ -194,10 +231,8 @@ export default function AuthPage() {
           <div className="auth-card">
             <div className="auth-card-icon" aria-hidden="true"><LockKeyhole size={21} /></div>
             <span className="auth-card-kicker">WELCOME TO MOA</span>
-            <h2 id="auth-heading">{{ login: '다시 만나 반가워요', signup: '새 계정을 만들어요', forgot: '비밀번호를 다시 설정해요', 'reset-password': '새 비밀번호를 입력해요' }[mode]}</h2>
-            <p className="auth-card-description">
-              {{ login: '이메일과 비밀번호로 로그인해 작업을 이어가세요.', signup: '이메일 주소를 등록하고 모아 설문을 시작해 보세요.', forgot: '가입한 이메일로 재설정 링크를 보내 드려요.', 'reset-password': '계정에 사용할 새 비밀번호를 입력해 주세요.' }[mode]}
-            </p>
+            <h2 id="auth-heading">{heading}</h2>
+            <p className="auth-card-description">{description}</p>
 
             {(mode === 'login' || mode === 'signup') && <div className="auth-mode-tabs" role="tablist" aria-label="계정 작업 선택">
               <button
@@ -234,7 +269,12 @@ export default function AuthPage() {
               </div>
             )}
 
-            <form className="auth-form" onSubmit={handleSubmit}>
+            {resetUnavailable ? (
+              <div className="auth-feedback auth-feedback-error" role="status">
+                <CircleAlert size={17} aria-hidden="true" />
+                <span>재설정 링크가 유효하지 않거나 만료됐어요. 새 링크를 요청해 주세요.</span>
+              </div>
+            ) : <form className="auth-form" onSubmit={handleSubmit}>
               {mode !== 'reset-password' && <div className="auth-field">
                 <label htmlFor="auth-email">이메일</label>
                 <div className="auth-input-shell">
@@ -254,7 +294,7 @@ export default function AuthPage() {
                 </div>
               </div>}
 
-              {mode !== 'forgot' && <div className="auth-field">
+              {!emailOnly && <div className="auth-field">
                 <label htmlFor="auth-password">비밀번호</label>
                 <div className="auth-input-shell">
                   <LockKeyhole size={17} aria-hidden="true" />
@@ -305,22 +345,23 @@ export default function AuthPage() {
                 </div>
               )}
 
-              <button className="auth-submit-button" type="submit" disabled={!isConfigured || busy}>
+              <button className="auth-submit-button" type="submit" disabled={!isConfigured || busy || waitingForMail}>
                 <span>
                   {!isConfigured
                     ? 'Supabase 설정이 필요해요'
                     : busy
                       ? '처리 중이에요'
-                      : { login: '로그인', signup: '계정 만들기', forgot: '재설정 링크 보내기', 'reset-password': '비밀번호 변경하기' }[mode]}
+                      : waitingForMail ? `${remainingSeconds}초 뒤에 다시 요청할 수 있어요` : submitLabel}
                 </span>
                 {!busy && isConfigured && <ArrowRight size={17} aria-hidden="true" />}
                 {busy && <span className="auth-spinner" aria-hidden="true" />}
               </button>
-            </form>
+            </form>}
 
             {mode === 'login' && <button className="auth-text-button" type="button" onClick={() => chooseMode('forgot')}>비밀번호를 잊으셨나요?</button>}
-            {mode === 'forgot' && <button className="auth-text-button" type="button" onClick={() => chooseMode('login')}>로그인으로 돌아가기</button>}
-            {mode === 'reset-password' && !user && <Link className="auth-text-button" to="/auth">로그인 화면으로 돌아가기</Link>}
+            {mode === 'login' && <button className="auth-text-button" type="button" onClick={() => chooseMode('resend')}>가입 확인 메일 다시 받기</button>}
+            {emailOnly && <button className="auth-text-button" type="button" onClick={() => chooseMode('login')}>로그인으로 돌아가기</button>}
+            {resetUnavailable && <Link className="auth-text-button" to="/auth?mode=forgot">새 재설정 링크 요청</Link>}
 
             <div className="auth-card-footer">
               <ShieldCheck size={15} aria-hidden="true" />
