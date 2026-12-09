@@ -23,12 +23,14 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
     await page.getByLabel('비밀번호', { exact: true }).fill(password);
     await page.getByRole('button', { name: '로그인', exact: true }).click();
     await page.getByRole('link', { name: '새 설문 만들기' }).first().click();
-    await page.getByLabel('설문 제목').fill(title);
     await page.getByLabel('설문 설명').fill(collectionPurpose);
     await page.getByLabel('질문 내용', { exact: true }).fill(prompt);
     await page.getByRole('button', { name: '방문 유형·만족도 질문 추가' }).click();
+    await page.getByLabel('설문 제목').fill(title);
+    await expect(page.getByText(`${title.length}/120자`, { exact: true })).toBeVisible();
     await page.getByRole('button', { name: '임시 저장', exact: true }).click();
     await expect(page).toHaveURL(/\/surveys\/[a-f0-9-]+\/edit$/);
+    await expect(page.getByLabel('설문 제목')).toHaveValue(title);
     await page.getByRole('button', { name: '발행하기', exact: true }).click();
     await expect(page.getByRole('link', { name: '링크 열기' })).toBeVisible();
   });
