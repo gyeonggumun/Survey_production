@@ -4,7 +4,7 @@ export const linkUnavailable = '이 링크로 응답할 수 없어요. 설문을
 export function submissionIssue(error) {
   if (error?.code === 'PT429') return {
     action: 'rate-limited',
-    message: '이 설문에 응답이 몰리고 있어요. 답변은 보관되어 있으니 잠시 기다렸다가 같은 답변으로 다시 제출해 주세요.',
+    message: '응답이 몰려 이번 답변은 접수되지 않았어요. 잠시 후 다시 제출하거나 답변을 수정할 수 있어요.',
   };
   if (error?.code === '22023') return {
     action: 'reload',

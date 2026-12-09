@@ -38,6 +38,7 @@ function PublicSurveyForm({ surveyId }) {
   const [restored, setRestored] = useState(false);
   const [storageFailed, setStorageFailed] = useState(false);
   const [showMissing, setShowMissing] = useState(false);
+  const formHeading = useRef(null);
   const { total, completed, missingIds } = getRequiredProgress(questions, answers);
 
   useEffect(() => {
@@ -101,7 +102,6 @@ function PublicSurveyForm({ surveyId }) {
           setStorageFailed(!saveResponseDraft(surveyId, loadedQuestions, recovered));
         }
         draftBeforeReload.current = null;
-        setIssue(null);
       }
       setLoading(false);
     }
@@ -118,6 +118,7 @@ function PublicSurveyForm({ surveyId }) {
 
   const reloadSurvey = () => {
     if (survey) draftBeforeReload.current = responseDraftEntries(questions, answers);
+    setIssue(null);
     setLoadAttempt(value => value + 1);
   };
 
@@ -133,6 +134,25 @@ function PublicSurveyForm({ surveyId }) {
     setAnswer(questionId, selected.includes(option)
       ? selected.filter(item => item !== option)
       : [...selected, option]);
+  };
+
+  const editRejectedAnswers = () => {
+    if (inFlight.current || !pending || issue?.action !== 'rate-limited' || !survey) return;
+    const previous = Object.fromEntries(pending.answers.map(({ question_id, value }) => [question_id, value]));
+    const recovered = restoreResponseDraft(surveyId, questions, responseDraftEntries(questions, previous));
+    const draftSaved = saveResponseDraft(surveyId, questions, recovered);
+    if (!storePendingSubmission(surveyId, null)) {
+      setStorageFailed(true);
+      return;
+    }
+    flushSync(() => {
+      setAnswers(recovered);
+      setRestored(false);
+      setStorageFailed(!draftSaved);
+      setIssue(null);
+      setPending(null);
+    });
+    formHeading.current?.focus();
   };
 
   const submit = async (event) => {
@@ -227,7 +247,11 @@ function PublicSurveyForm({ surveyId }) {
       <h1>{submitting ? '응답을 제출하고 있어요' : heading}</h1>
       <p role="status">{submitting ? '접수 결과를 기다리고 있어요.' : issue?.message || '이 탭에 확인 중인 제출이 있어요. 같은 답변으로 다시 시도하면 한 번만 접수돼요.'}</p>
       {storageFailed && <p>탭을 새로고침하거나 닫으면 제출 정보를 잃을 수 있어요. 이 화면에서 다시 시도해 주세요.</p>}
-      {!submitting && <button className="survey-button survey-button-primary" type="button" onClick={submit}>같은 답변으로 다시 제출</button>}
+      {!submitting && <div className="public-retry-actions">
+        <button className="survey-button survey-button-primary" type="button" onClick={submit}>같은 답변으로 다시 제출</button>
+        {issue?.action === 'rate-limited' && survey &&
+          <button className="survey-button survey-button-secondary" type="button" onClick={editRejectedAnswers}>답변 수정하기</button>}
+      </div>}
     </section></main>;
   }
 
@@ -260,7 +284,7 @@ function PublicSurveyForm({ surveyId }) {
       <article className="public-survey-card">
         <header className="public-survey-brand"><img className="survey-preview-mark" src="/moa-logo.svg" alt="" />모아 설문</header>
         <span className="survey-eyebrow">SURVEY</span>
-        <h1>{survey.title}</h1>
+        <h1 ref={formHeading} tabIndex={-1}>{survey.title}</h1>
         {survey.description && <p className="public-survey-description">{survey.description}</p>}
         <section className="public-response-notice" aria-labelledby="response-data-heading">
           <h2 id="response-data-heading">응답을 제출하기 전에</h2>
