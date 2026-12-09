@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { compareGroups } from './groupAnalytics.js';
 import { bucketDailyCounts } from './resultPeriod.js';
 import { downloadGroupCsv } from './resultExport.js';
-import { readPlan, resolvePlan } from './analysisPlan.js';
+import { resolvePlan } from './analysisPlan.js';
 import { loadResultExport, summarizeCounts, useResultRpc } from './resultQueries.js';
 import ResultCsvButton from './ResultCsvButton.jsx';
 import ResultTextAnswers from './ResultTextAnswers.jsx';
@@ -60,8 +60,8 @@ function GroupResults({ rows, target, basisId, scope }) {
   );
 }
 
-export default function CustomerInsights({ questions, report, scope, ownerId, surveyId, title, start, end }) {
-  const [initialPlan] = useState(() => resolvePlan(questions, readPlan(ownerId, surveyId)));
+export default function CustomerInsights({ questions, report, scope, plan, surveyId, title, start, end }) {
+  const [initialPlan] = useState(() => resolvePlan(questions, plan));
   const [basisId, setBasisId] = useState(initialPlan?.basisId ?? '');
   const [targetId, setTargetId] = useState(initialPlan?.targetId ?? '');
   const choices = questions.filter(question => ['single', 'multiple'].includes(question.type));

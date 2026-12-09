@@ -38,7 +38,7 @@ export default function AnalysisPlanner({ questions, plan, onChange, locked, onA
               {columns.map((_, j) => <td key={j}>{target.type === 'text' ? '의견 목록' : '인원 · 비율'}</td>)}</tr>)}</tbody>
           </table>
         </div>
-        <p>설문을 저장하면 이 브라우저에서 같은 계정으로 결과를 열 때 이 조합이 먼저 표시됩니다.</p>
+        <p>설문을 저장하면 다른 기기에서도 같은 계정으로 결과를 열 때 이 조합이 먼저 표시됩니다.</p>
       </>}
     </section>
   );

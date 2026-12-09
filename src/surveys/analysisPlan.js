@@ -15,12 +15,12 @@ export function readPlan(owner, survey) {
   }
 }
 
-export function rememberPlan(owner, survey, plan) {
-  try {
-    if (plan) localStorage.setItem(storageKey(owner, survey), JSON.stringify(plan));
-    else localStorage.removeItem(storageKey(owner, survey));
-    return true;
-  } catch {
-    return false;
-  }
+export async function loadAnalysisPlan(client, owner, survey) {
+  const { data, error } = await client.from('survey_analysis_plans')
+    .select('basis_question_id, target_question_id').eq('survey_id', survey).maybeSingle();
+  if (error) throw error;
+  if (!data) return readPlan(owner, survey);
+  return data.basis_question_id
+    ? { basisId: data.basis_question_id, targetId: data.target_question_id }
+    : null;
 }

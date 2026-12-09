@@ -23,6 +23,7 @@ import { loadResultExport, resultScope, summarizeCounts, useResultRpc } from './
 import { createSurveyCopyPayload } from './surveyCopy.js';
 import SurveyShareLink from './SurveyShareLink.jsx';
 import CustomerInsights from './CustomerInsights.jsx';
+import { loadAnalysisPlan } from './analysisPlan.js';
 import ResultCsvButton from './ResultCsvButton.jsx';
 import ResultTextAnswers from './ResultTextAnswers.jsx';
 import './surveys.css';
@@ -540,6 +541,7 @@ export function ResultsDetailPage() {
   const { user } = useAuth();
   const [survey, setSurvey] = useState(null);
   const [questions, setQuestions] = useState([]);
+  const [analysisSettings, setAnalysisSettings] = useState({ plan: null, failed: false });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -564,8 +566,12 @@ export function ResultsDetailPage() {
         setLoading(false);
         return;
       }
-      const questionResult = await supabase.from('questions').select('id, prompt, type, options, position')
-        .eq('survey_id', surveyId).order('position', { ascending: true });
+      const [questionResult, settings] = await Promise.all([
+        supabase.from('questions').select('id, prompt, type, options, position')
+          .eq('survey_id', surveyId).order('position', { ascending: true }),
+        loadAnalysisPlan(supabase, user.id, surveyId)
+          .then(plan => ({ plan, failed: false }), () => ({ plan: null, failed: true })),
+      ]);
       if (!active) return;
       if (questionResult.error) {
         setError('응답 데이터를 읽지 못했어요. 응답 SQL과 소유자 RLS 정책 적용을 확인해 주세요.');
@@ -574,6 +580,7 @@ export function ResultsDetailPage() {
       }
       setSurvey(surveyData);
       setQuestions(questionResult.data ?? []);
+      setAnalysisSettings(settings);
       setLoading(false);
     }
     loadResults().catch(() => {
@@ -587,10 +594,10 @@ export function ResultsDetailPage() {
   if (loading) return <div className="survey-loading survey-editor-loading" role="status"><LoaderCircle className="survey-spinner" size={23} /> 결과를 불러오고 있어요…</div>;
   if (error || !survey) return <section className="survey-page"><DatabaseNotice>{error || '설문을 찾을 수 없어요.'}</DatabaseNotice><Link className="survey-button survey-button-secondary" to="/results"><ArrowLeft size={16} />분석 목록으로</Link></section>;
 
-  return <ResultsReport key={survey.id} survey={survey} ownerId={user.id} questions={questions} />;
+  return <ResultsReport key={survey.id} survey={survey} questions={questions} analysisSettings={analysisSettings} />;
 }
 
-function ResultsReport({ survey, ownerId, questions }) {
+function ResultsReport({ survey, questions, analysisSettings }) {
   const surveyId = survey.id;
   const { preset, start, end, invalid, search, setPreset, setCustom } = useResultPeriod();
   const scope = resultScope(surveyId, invalid ? '' : start, invalid ? '' : end);
@@ -634,7 +641,8 @@ function ResultsReport({ survey, ownerId, questions }) {
         {report && <p role="status">{start ? start + ' ~ ' + end : '전체 기간'} · 응답 {responseCount}건</p>}
       </section>
       {responseCount > 0 && <div className="results-summary-grid" aria-label="응답 요약"><article className="results-summary-card"><span className="results-summary-icon"><BarChart3 size={18} /></span><span>기간 내 응답</span><strong>{responseCount}</strong></article><article className="results-summary-card"><span className="results-summary-icon results-summary-icon-blue"><FileText size={18} /></span><span>질문 수</span><strong>{questions.length}</strong></article><article className="results-summary-card"><span className="results-summary-icon results-summary-icon-orange"><FileText size={18} /></span><span>최근 응답</span><strong className="results-date-value">{recent[0] ? dateTime.format(new Date(recent[0].submitted_at)) : '시간 정보 없음'}</strong></article></div>}
-      <CustomerInsights surveyId={surveyId} title={survey.title} ownerId={ownerId} questions={questions} report={report} scope={scope} start={start} end={end} />
+      {analysisSettings.failed && <DatabaseNotice>저장한 기본 비교 설정을 불러오지 못했어요. 새로고침하거나 비교 질문을 직접 선택해 주세요.</DatabaseNotice>}
+      <CustomerInsights surveyId={surveyId} title={survey.title} plan={analysisSettings.plan} questions={questions} report={report} scope={scope} start={start} end={end} />
       {responseCount > 0 && questions.map((item, index) => {
         const question = summarizeCounts(item, report.questions[item.id]);
         return (

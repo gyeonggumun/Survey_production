@@ -6,7 +6,7 @@ import { supabase } from '../lib/supabase.js';
 import { getSurveyPublishError } from './surveyValidation.js';
 import SurveyShareLink from './SurveyShareLink.jsx';
 import AnalysisPlanner from './AnalysisPlanner.jsx';
-import { readPlan, rememberPlan, resolvePlan } from './analysisPlan.js';
+import { loadAnalysisPlan, resolvePlan } from './analysisPlan.js';
 import { clearEditorDraft, editorDraftKey, readEditorDraft, storeEditorDraft } from './editorDraft.js';
 import './surveys.css';
 
@@ -50,7 +50,6 @@ export default function SurveyEditorPage() {
   const [savedDraft, setSavedDraft] = useState(null);
   const [responseCount, setResponseCount] = useState(0);
   const [selectedPlan, setSelectedPlan] = useState(null);
-  const [planWarning, setPlanWarning] = useState('');
   const key = editorDraftKey(user?.id, routeSurveyId);
   const [loadedKey, setLoadedKey] = useState(null);
   const editorReady = Boolean(key) && loadedKey === key;
@@ -136,15 +135,17 @@ export default function SurveyEditorPage() {
         throw new Error(surveyError ? '설문 정보를 불러오지 못했어요.' : '설문을 찾을 수 없거나 열람 권한이 없어요.');
       }
       // 질문은 저장된 순서대로 불러와 편집 화면에 표시합니다.
-      const [questionResult, responseResult] = await Promise.all([
+      const [questionResult, responseResult, initialPlan] = await Promise.all([
         supabase.from('questions').select('id, prompt, type, required, options, position').eq('survey_id', routeSurveyId).order('position', { ascending: true }),
         supabase.from('responses').select('id', { count: 'exact', head: true }).eq('survey_id', routeSurveyId),
+        loadAnalysisPlan(supabase, user.id, routeSurveyId).catch(() => {
+          throw new Error('기본 비교 설정을 불러오지 못했어요. 다시 열어 확인해 주세요.');
+        }),
       ]);
       if (!active) return;
       if (questionResult.error || !Array.isArray(questionResult.data)) throw new Error('질문을 불러오지 못했어요.');
       const loadedQuestions = questionResult.data.map((question) => ({ ...question, options: Array.isArray(question.options) ? question.options : [] }));
       setStatus(survey.status ?? 'draft'); setServerSaveTime(survey.updated_at);
-      const initialPlan = resolvePlan(loadedQuestions, readPlan(user.id, routeSurveyId));
       initialize(draftSnapshot(survey.title ?? '', survey.description ?? '', loadedQuestions, initialPlan),
         Boolean(responseResult.error || responseResult.count > 0));
       setResponseCount(responseResult.error ? null : responseResult.count ?? 0);
@@ -185,18 +186,18 @@ export default function SurveyEditorPage() {
       // 설문 정보와 질문을 하나의 DB 트랜잭션에서 저장합니다.
       const storedTitle = title.trim() || '제목 없는 설문';
       const storedDescription = description.trim();
-      const { data: saved, error: saveError } = await supabase.rpc('save_survey_versioned', {
+      const { data: saved, error: saveError } = await supabase.rpc('save_survey_with_analysis_plan', {
         p_survey_id: surveyIdRef.current,
         p_expected_updated_at: serverSaveTime,
         p_title: storedTitle,
         p_description: storedDescription,
         p_questions: payload,
+        p_basis_question_id: plan?.basisId ?? null,
+        p_target_question_id: plan?.targetId ?? null,
       });
       if (saveError) throw saveError;
       const id = saved.id;
       surveyIdRef.current = id;
-      const stored = rememberPlan(user.id, id, plan);
-      setPlanWarning(stored ? '' : '설문은 저장됐지만 브라우저에 기본 비교 설정을 기억하지 못했어요.');
       applySnapshot({ title: storedTitle, description: storedDescription, questions: payload, plan });
       setSavedDraft(draftSnapshot(storedTitle, storedDescription, payload, plan));
       clearEditorDraft(key, snapshot);
@@ -306,7 +307,6 @@ export default function SurveyEditorPage() {
           }}>최신본으로 다시 편집</button>
         </div>
       </Notice>}
-      {planWarning && <Notice>{planWarning}</Notice>}
       {selectedPlan && !plan && <Notice tone="info">질문 구성이 바뀌었어요. 기본 비교를 사용하려면 분류 질문과 비교 질문을 다시 선택하세요.</Notice>}
       {hasUnsavedChanges && !conflict && <div className="survey-notice survey-notice-info">
         {storageFailed ? '이 브라우저에 임시 저장할 수 없어요. 나가기 전에 변경 내용을 저장해 주세요.' :
