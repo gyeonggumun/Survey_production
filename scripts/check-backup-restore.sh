@@ -11,6 +11,9 @@ docker exec "$container" pg_dump -h /var/run/postgresql -U postgres -d postgres 
   --schema=survey_link_internal --schema=supabase_migrations > "$archive"
 
 docker exec "$container" createdb -h /var/run/postgresql -U postgres --template=template0 "$restore_db"
+# 템플릿이 만든 빈 public 스키마를 제거해 백업의 CREATE SCHEMA가 적용되도록 합니다.
+docker exec "$container" psql -h /var/run/postgresql -U postgres -d "$restore_db" -Xq -v ON_ERROR_STOP=1 \
+  -c 'drop schema public'
 docker exec -i "$container" pg_restore -h /var/run/postgresql -U postgres -d "$restore_db" \
   --no-owner --exit-on-error < "$archive"
 
@@ -26,7 +29,9 @@ select (select count(*) from auth.users),
 SQL
 }
 
-if [[ "$(read_counts postgres)" != "$(read_counts "$restore_db")" ]]; then
+original_counts=$(read_counts postgres)
+restored_counts=$(read_counts "$restore_db")
+if [[ "$original_counts" != "$restored_counts" ]]; then
   echo '복원 대상의 회원·설문·응답·신고·마이그레이션 건수가 원본과 다릅니다.' >&2
   exit 1
 fi
