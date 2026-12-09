@@ -7,6 +7,7 @@ import { responseDraftEntries, restoreResponseDraft, saveResponseDraft } from '.
 import { readPendingSubmission, storePendingSubmission } from './pendingSubmission.js';
 import { linkUnavailable, loadFailure, submissionIssue } from './responseErrors.js';
 import { getRequiredProgress } from './requiredProgress.js';
+import SurveyReportForm from './SurveyReportForm.jsx';
 import './surveys.css';
 import './public-survey.css';
 
@@ -347,6 +348,7 @@ function PublicSurveyForm({ surveyId }) {
           </button>
         </form>
       </article>
+      <SurveyReportForm surveyId={surveyId} />
       <p className="public-survey-footer">모아 설문 <span>·</span> 더 나은 질문을 위한 작은 시작</p>
     </main>
   );
