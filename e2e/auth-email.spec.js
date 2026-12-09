@@ -30,7 +30,7 @@ test('이메일로 가입을 확인하고 재설정 링크로 새 비밀번호�
   try {
     const reset = await otherBrowser.newPage();
     await reset.goto(await readLocalAuthLink(request, email, 'recovery'));
-    await expect(reset).toHaveURL(/\/reset-password$/);
+    await expect(reset).toHaveURL(url => url.pathname === '/reset-password' && url.hash === '');
     await reset.getByLabel('비밀번호', { exact: true }).fill(replacement);
     await reset.getByLabel('비밀번호 확인', { exact: true }).fill(replacement);
     await reset.getByRole('button', { name: '비밀번호 변경하기' }).click();
