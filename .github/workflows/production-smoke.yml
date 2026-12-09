@@ -1,16 +1,34 @@
-name: 운영 화면 접근 점검
+name: 운영 공개 설문과 인증 점검
 
 on:
   workflow_dispatch:
+  deployment_status:
   schedule:
     - cron: '17 0 * * *'
 
+permissions:
+  contents: read
+
 jobs:
   smoke:
+    if: >-
+      github.event_name != 'deployment_status' ||
+      (github.event.deployment.environment == 'Production' &&
+       github.event.deployment_status.state == 'success' &&
+       github.event.deployment_status.creator.login == 'vercel[bot]')
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
-      - run: node scripts/check-production.mjs
+          cache: npm
+      - name: 운영 페이지와 자산 접근 확인
+        run: node scripts/check-production.mjs
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: 운영 설문 열기와 인증·제출 API 확인
+        run: node scripts/check-production-flow.mjs
