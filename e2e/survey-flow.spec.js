@@ -61,8 +61,32 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
       await respondent.getByText(option, { exact: true }).click();
       await respondent.getByText('첫 방문', { exact: true }).click();
       await respondent.getByText('만족', { exact: true }).click();
+      const attempts = [];
+      await respondent.route('**/rest/v1/rpc/submit_survey_response_once', async route => {
+        attempts.push(route.request().postDataJSON());
+        if (attempts.length === 1) return route.abort('failed');
+        if (attempts.length === 2) return route.fulfill({
+          status: 429,
+          json: { code: 'PT429', message: '새 응답이 몰리고 있습니다.' },
+        });
+        return route.continue();
+      });
+      await respondent.getByRole('button', { name: '응답 제출하기' }).click();
+      const edit = respondent.getByRole('button', { name: '답변 수정하기' });
+      const retry = respondent.getByRole('button', { name: '같은 답변으로 다시 제출' });
+      await expect(respondent.getByRole('status').filter({ hasText: '접수 여부를 확인할 수 없어요' })).toBeVisible();
+      await expect(edit).toHaveCount(0);
+      await retry.click();
+      await expect(edit).toBeVisible();
+      expect(attempts[1]).toEqual(attempts[0]);
+      await edit.click();
+      await expect(respondent.getByRole('radio', { name: '첫 방문' })).toBeChecked();
+      await respondent.getByText('재방문', { exact: true }).click();
       await respondent.getByRole('button', { name: '응답 제출하기' }).click();
       await expect(respondent.getByRole('heading', { name: '응답을 제출했어요' })).toBeVisible();
+      expect(attempts[2].p_submission_key).not.toBe(attempts[1].p_submission_key);
+      expect(attempts[2].p_answers).toEqual(attempts[1].p_answers.map(answer =>
+        answer.value === '첫 방문' ? { ...answer, value: '재방문' } : answer));
     } finally {
       await guest.close();
     }
