@@ -12,7 +12,7 @@ docker exec "$container" pg_dump -h /var/run/postgresql -U postgres -d postgres 
 
 docker exec "$container" createdb -h /var/run/postgresql -U postgres --template=template0 "$restore_db"
 docker exec -i "$container" pg_restore -h /var/run/postgresql -U postgres -d "$restore_db" \
-  --clean --if-exists --no-owner --exit-on-error < "$archive"
+  --no-owner --exit-on-error < "$archive"
 
 read_counts() {
   docker exec -i "$container" psql -h /var/run/postgresql -U postgres -d "$1" -XqAt -v ON_ERROR_STOP=1 <<'SQL'
