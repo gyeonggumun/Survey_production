@@ -15,13 +15,18 @@ enabled = false
 enabled = false
 
 [local_smtp]
-enabled = false
+enabled = true
+port = 55324
 
 [analytics]
 enabled = false
 
 [auth]
 site_url = "http://127.0.0.1:4179"
+additional_redirect_urls = ["http://127.0.0.1:4179/reset-password"]
+
+[auth.rate_limit]
+email_sent = 20
 
 [auth.email]
-enable_confirmations = false
+enable_confirmations = true

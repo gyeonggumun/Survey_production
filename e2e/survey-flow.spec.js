@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { expect, test } from '@playwright/test';
+import { readLocalAuthLink } from './local-auth-mail.js';
 
-test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에 반영된다', async ({ page, browser, baseURL }) => {
+test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에 반영된다', async ({ page, browser, baseURL, request }) => {
   const testId = randomUUID();
   const email = `survey-${testId}@example.com`;
   const password = `Test!9a${testId}`;
@@ -15,7 +16,10 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
   });
   const registration = await client.auth.signUp({ email, password });
   expect(registration.error, '테스트 계정 준비').toBeNull();
-  expect(registration.data.session, '로컬 DB의 즉시 로그인 설정').toBeTruthy();
+  expect(registration.data.session, '이메일 확인 전에는 세션이 없어야 함').toBeNull();
+  const confirmation = await request.get(await readLocalAuthLink(request, email, 'signup'), { maxRedirects: 0 });
+  expect([302, 303]).toContain(confirmation.status());
+  expect((await client.auth.signInWithPassword({ email, password })).error).toBeNull();
 
   await test.step('작성자가 로그인해 설문을 저장하고 발행한다', async () => {
     await page.goto('/auth');

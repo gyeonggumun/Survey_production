@@ -51,7 +51,7 @@ jobs:
           version: '3.4.0'
       - name: 로컬 Supabase 시작 및 마이그레이션 적용
         run: |
-          supabase start -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+          supabase start -x realtime,storage-api,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
           key="$(supabase status -o json | jq -er '.ANON_KEY // .PUBLISHABLE_KEY')"
           {
             printf '%s\n' 'VITE_SUPABASE_URL=http://127.0.0.1:55321'
