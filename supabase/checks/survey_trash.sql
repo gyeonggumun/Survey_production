@@ -44,8 +44,9 @@ set local role anon;
 do $$
 declare survey uuid := current_setting('test_trash.survey')::uuid;
 begin
-  if exists (select 1 from public.surveys where id = survey)
-     or exists (select 1 from public.questions where survey_id = survey)
+  if has_table_privilege('public.surveys', 'SELECT')
+     or has_table_privilege('public.questions', 'SELECT')
+     or public.get_public_survey(survey) is not null
      or not public.is_survey_closed(survey)
      then raise exception '휴지통 설문의 공개 조회 상태가 잘못됨'; end if;
   if has_function_privilege('public.list_trashed_surveys()', 'EXECUTE')

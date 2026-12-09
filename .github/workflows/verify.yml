@@ -61,5 +61,9 @@ jobs:
         run: |
           set -o pipefail
           docker exec -i supabase_db_moa-survey-e2e psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/checks/survey_result_summary.sql
+      - name: 공개 설문 조회 권한과 휴지통 차단 확인
+        run: |
+          docker exec -i supabase_db_moa-survey-e2e psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/checks/public_survey_lookup.sql
+          docker exec -i supabase_db_moa-survey-e2e psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/checks/survey_trash.sql
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e

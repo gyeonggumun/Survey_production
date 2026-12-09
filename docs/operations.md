@@ -36,6 +36,8 @@
 2. **URL Configuration**에서 Site URL이 `https://survey-production.vercel.app`이고 재설정 주소 `https://survey-production.vercel.app/reset-password`가 허용되었는지 확인합니다. 발송 서비스의 클릭 추적은 인증 링크에 적용하지 않습니다. 메일 발송 한도와 반송 로그는 공급자와 Supabase 양쪽에서 확인합니다.
 3. 팀에 등록되지 않은 운영 점검용 주소로 회원가입합니다. 메일을 받은 뒤 확인 링크를 열고 로그인합니다. 비밀번호 재설정 메일을 요청해 새 브라우저에서 링크를 열고, 새 비밀번호 설정 및 다시 로그인까지 확인합니다. 결과는 수신 여부와 성공 시각만 남기고 링크와 토큰은 기록하지 않습니다.
 
+공개 설문 조회 권한 전환은 `20261209120850_add_public_survey_lookup.sql` → 공개 화면 배포 및 기존 링크 확인 → `20261209120851_restrict_public_survey_table_reads.sql` 순서로 진행합니다. 마지막 단계 이후 공개 링크는 `get_public_survey`를 사용합니다. 같은 DB에서 공개 테이블 직접 조회를 사용하는 이전 배포는 롤백 대상으로 사용하기 전에 조회 경로를 확인합니다.
+
 ## 장애 대응
 
 1. Vercel Deployments·Functions 로그와 Supabase 프로젝트 상태·Database/Auth 로그를 확인하고 발생 시각 및 영향을 기록합니다. 프런트만 문제라면 직전 정상 Vercel 배포로 롤백할 수 있으나 DB 변경은 자동 롤백되지 않습니다.
