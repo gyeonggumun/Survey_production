@@ -64,7 +64,8 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
       await respondent.getByText(option, { exact: true }).click();
       await respondent.getByText('첫 방문', { exact: true }).click();
       await respondent.getByText('만족', { exact: true }).click();
-      await respondent.getByRole('radio', { name: '5', exact: true }).check();
+      await respondent.getByText('5', { exact: true }).click();
+      await expect(respondent.getByRole('radio', { name: '5', exact: true })).toBeChecked();
       const attempts = [];
       await respondent.route('**/rest/v1/rpc/submit_survey_response_once', async route => {
         attempts.push(route.request().postDataJSON());
