@@ -24,6 +24,7 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
     await page.getByRole('link', { name: '새 설문 만들기' }).first().click();
     await page.getByLabel('설문 제목').fill(title);
     await page.getByLabel('질문 내용', { exact: true }).fill(prompt);
+    await page.getByRole('button', { name: '방문 유형·만족도 질문 추가' }).click();
     await page.getByRole('button', { name: '임시 저장', exact: true }).click();
     await expect(page).toHaveURL(/\/surveys\/[a-f0-9-]+\/edit$/);
     await page.getByRole('button', { name: '발행하기', exact: true }).click();
@@ -52,6 +53,8 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
         throw new Error(`공개 설문 화면: ${screen.slice(0, 350)}\nAPI 및 화면 오류: ${calls.join(', ')}`, { cause: error });
       }
       await respondent.getByText(option, { exact: true }).click();
+      await respondent.getByText('첫 방문', { exact: true }).click();
+      await respondent.getByText('만족', { exact: true }).click();
       await respondent.getByRole('button', { name: '응답 제출하기' }).click();
       await expect(respondent.getByRole('heading', { name: '응답을 제출했어요' })).toBeVisible();
     } finally {
@@ -73,5 +76,24 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
     await expect(page.getByRole('region', { name: '응답 기간 필터' }).getByRole('status')).toHaveText('전체 기간 · 응답 1건');
     const question = page.getByRole('article').filter({ has: page.getByRole('heading', { name: prompt }) });
     await expect(question.getByText('100%', { exact: false })).toBeVisible();
+  });
+
+  await test.step('다른 기기에서 같은 계정으로 저장된 비교 설정을 연다', async () => {
+    const mobile = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    try {
+      const results = await mobile.newPage();
+      await results.goto('/auth');
+      await results.getByLabel('이메일', { exact: true }).fill(email);
+      await results.getByLabel('비밀번호', { exact: true }).fill(password);
+      await results.getByRole('button', { name: '로그인', exact: true }).click();
+      await expect(results.getByRole('link', { name: '새 설문 만들기' }).first()).toBeVisible();
+      await results.goto(page.url());
+      await expect(results.getByRole('combobox', { name: '그룹을 나눌 질문' })
+        .locator('option:checked')).toHaveText('방문 유형은 무엇인가요?');
+      await expect(results.getByRole('combobox', { name: '비교할 질문' })
+        .locator('option:checked')).toHaveText('이번 방문에 얼마나 만족하셨나요?');
+    } finally {
+      await mobile.close();
+    }
   });
 });
