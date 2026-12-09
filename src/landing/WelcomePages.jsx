@@ -53,8 +53,26 @@ export function WelcomePage() {
             <article><span className="welcome-step-icon"><BarChart3 size={21} aria-hidden="true" /></span><span className="welcome-step-number">03</span><h3>결과 살펴보기</h3><p>내 계정에서 응답 수와 질문별 결과를 확인해요.</p></article>
           </div>
         </section>
-        <footer className="welcome-footer"><span>© 모아 설문</span><Link to="/demo">체험 시작하기 <ArrowRight size={14} aria-hidden="true" /></Link></footer>
+        <footer className="welcome-footer"><span>© 모아 설문</span><Link to="/response-data">응답 데이터 안내</Link><Link to="/demo">체험 시작하기 <ArrowRight size={14} aria-hidden="true" /></Link></footer>
       </div>
+    </main>
+  );
+}
+
+export function ResponseDataPage() {
+  return (
+    <main className="public-survey-shell">
+      <article className="public-survey-card response-data-page">
+        <Link to="/">모아 설문 홈</Link>
+        <h1>응답 데이터 안내</h1>
+        <h2>수집 목적과 열람 범위</h2>
+        <p>설문의 수집 목적은 작성자가 설문 설명에 안내합니다. 제출한 답변과 제출 시각은 작성자가 결과 화면에서 확인하고 CSV로 내려받을 수 있습니다.</p>
+        <h2>보관과 삭제 문의</h2>
+        <p>설문 설명에서 보관 기간과 문의처를 확인해 주세요. 응답의 확인이나 삭제를 요청하려면 작성자에게 설문 링크와 대략적인 제출 시각을 알려 주세요. 문의처가 없으면 설문 링크를 받은 경로에서 작성자에게 문의할 수 있습니다.</p>
+        <p>응답 수집이 마감되거나 설문이 휴지통으로 이동해도 기존 응답은 보관됩니다. 무기명 응답은 제출 정보만으로 특정하기 어려울 수 있습니다.</p>
+        <h2>답변을 입력할 때</h2>
+        <p>설문 목적에 필요하지 않은 이름, 연락처, 건강 정보 등은 입력하지 마세요.</p>
+      </article>
     </main>
   );
 }

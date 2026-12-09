@@ -9,6 +9,7 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
   const title = `자동 점검 설문 ${testId.slice(0, 8)}`;
   const prompt = '어떤 안내가 도움이 되었나요?';
   const option = '선택지 1';
+  const collectionPurpose = '수집 목적: 설문 이용 경험 개선';
   const client = createClient(process.env.VITE_SUPABASE_URL, process.env.VITE_SUPABASE_ANON_KEY, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
@@ -23,6 +24,7 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
     await page.getByRole('button', { name: '로그인', exact: true }).click();
     await page.getByRole('link', { name: '새 설문 만들기' }).first().click();
     await page.getByLabel('설문 제목').fill(title);
+    await page.getByLabel('설문 설명').fill(collectionPurpose);
     await page.getByLabel('질문 내용', { exact: true }).fill(prompt);
     await page.getByRole('button', { name: '방문 유형·만족도 질문 추가' }).click();
     await page.getByRole('button', { name: '임시 저장', exact: true }).click();
@@ -45,6 +47,8 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
         if (url.pathname.startsWith('/rest/v1/')) calls.push(`${url.pathname} ${response.status()}`);
       });
       respondent.on('pageerror', error => calls.push(error.message));
+      await respondent.goto('/response-data');
+      await expect(respondent.getByRole('heading', { name: '응답 데이터 안내' })).toBeVisible();
       await respondent.goto(shareUrl.href);
       try {
         await expect(respondent.getByRole('heading', { name: title, exact: true })).toBeVisible();
@@ -52,6 +56,8 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
         const screen = await respondent.locator('main').innerText({ timeout: 2_000 }).catch(() => '공개 설문 화면이 열리지 않음');
         throw new Error(`공개 설문 화면: ${screen.slice(0, 350)}\nAPI 및 화면 오류: ${calls.join(', ')}`, { cause: error });
       }
+      await expect(respondent.getByText(collectionPurpose, { exact: true })).toBeVisible();
+      await expect(respondent.getByRole('link', { name: '응답 데이터 안내 (새 탭)' })).toHaveAttribute('href', '/response-data');
       await respondent.getByText(option, { exact: true }).click();
       await respondent.getByText('첫 방문', { exact: true }).click();
       await respondent.getByText('만족', { exact: true }).click();

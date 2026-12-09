@@ -4,7 +4,7 @@ import PublicSurveyPage from '../surveys/PublicSurveyPage.jsx';
 import SurveyFlow from '../surveys/SurveyFlow.jsx';
 import { useAuth } from './AuthContext.jsx';
 import AuthPage from './AuthPage.jsx';
-import { DemoPage, WelcomePage } from '../landing/WelcomePages.jsx';
+import { DemoPage, ResponseDataPage, WelcomePage } from '../landing/WelcomePages.jsx';
 
 function SessionLoadingScreen() {
   return (
@@ -30,6 +30,7 @@ export default function AuthGate() {
   }
 
   if (location.pathname === '/demo') return <DemoPage />;
+  if (location.pathname === '/response-data') return <ResponseDataPage />;
 
   if (isLoading) return <SessionLoadingScreen />;
 

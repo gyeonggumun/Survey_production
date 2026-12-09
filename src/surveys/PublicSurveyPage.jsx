@@ -262,6 +262,14 @@ function PublicSurveyForm({ surveyId }) {
         <span className="survey-eyebrow">SURVEY</span>
         <h1>{survey.title}</h1>
         {survey.description && <p className="public-survey-description">{survey.description}</p>}
+        <section className="public-response-notice" aria-labelledby="response-data-heading">
+          <h2 id="response-data-heading">응답을 제출하기 전에</h2>
+          <p>설문 작성자가 답변과 제출 시각을 확인할 수 있어요. {survey.description
+            ? '수집 목적, 보관 기간, 삭제 문의처는 설문 설명을 확인해 주세요.'
+            : '수집 목적, 보관 기간, 삭제가 궁금하면 설문 링크를 받은 경로에서 작성자에게 문의해 주세요.'}
+            {' '}설문에 필요하지 않은 개인정보는 입력하지 마세요.</p>
+          <a href="/response-data" target="_blank" rel="noopener">응답 데이터 안내 (새 탭)</a>
+        </section>
         <div className="public-survey-progress">
           <span>전체 질문 {questions.length}개</span>
           <strong role="status">{total ? `필수 ${total}개 중 ${completed}개 완료` : '모두 선택 질문'}</strong>

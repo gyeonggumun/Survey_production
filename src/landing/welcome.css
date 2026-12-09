@@ -45,7 +45,7 @@
 .welcome-step-number { float: right; color: #b7d8c4; font-size: 13px; font-weight: 800; }
 .welcome-step-grid h3 { margin: 19px 0 7px; font-size: 17px; }
 .welcome-step-grid p { margin: 0; color: #718579; font-size: 13px; line-height: 1.75; }
-.welcome-footer { display: flex; justify-content: space-between; gap: 16px; padding: 24px 0 34px; border-top: 1px solid #e0ebe3; color: #819488; font-size: 12px; }
+.welcome-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; padding: 24px 0 34px; border-top: 1px solid #e0ebe3; color: #819488; font-size: 12px; }
 .welcome-footer a { display: inline-flex; align-items: center; gap: 4px; color: #246d54; font-weight: 700; }
 
 .demo-layout { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: center; gap: 64px; min-height: 650px; padding: 38px 0 60px; }

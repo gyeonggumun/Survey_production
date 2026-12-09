@@ -240,3 +240,4 @@
   .survey-spinner { animation-duration: .01ms; }
   .survey-button, .survey-icon-action, .survey-toggle-track, .survey-toggle-track::after { transition-duration: .01ms; }
 }
+.survey-editor-description-help { margin: 8px 0 0; color: #3c5548; font-size: 13px; line-height: 1.6; }
