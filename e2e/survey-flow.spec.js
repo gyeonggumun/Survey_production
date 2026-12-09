@@ -128,4 +128,38 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
       await mobile.close();
     }
   });
+
+  await test.step('새 응답이 들어와도 보던 목록을 이어서 탐색한다', async () => {
+    const surveyId = shareUrl.pathname.split('/').at(-1);
+    const { data: questions, error } = await client.from('questions').select('id, options').eq('survey_id', surveyId);
+    expect(error).toBeNull();
+    async function addResponse() {
+      const receipt = await client.rpc('submit_survey_response_once', {
+        p_survey_id: surveyId,
+        p_answers: questions.map(question => ({ question_id: question.id, value: question.options[0] })),
+        p_submission_key: randomUUID(),
+      });
+      expect(receipt.error).toBeNull();
+      return receipt.data;
+    }
+    for (let i = 0; i < 20; i++) await addResponse();
+
+    async function loadRows(action) {
+      const response = page.waitForResponse(result => {
+        const url = new URL(result.url());
+        return url.pathname === '/rest/v1/responses' && url.searchParams.get('limit') === '21';
+      });
+      await action();
+      const result = await response;
+      expect(result.ok()).toBeTruthy();
+      return (await result.json()).map(row => row.id);
+    }
+    const first = await loadRows(() => page.getByRole('link', { name: '개별 응답 보기' }).click());
+    expect(first).toHaveLength(21);
+    const newest = await addResponse();
+    expect(await loadRows(() => page.getByRole('button', { name: '다음', exact: true }).click())).toEqual([first.at(-1)]);
+    expect(await loadRows(() => page.getByRole('button', { name: '이전', exact: true }).click())).toEqual(first);
+    const refreshed = await loadRows(() => page.getByRole('button', { name: '목록 새로고침' }).click());
+    expect(refreshed[0]).toBe(newest);
+  });
 });
