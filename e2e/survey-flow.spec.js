@@ -65,6 +65,10 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
       }
       await expect(respondent.getByText(collectionPurpose, { exact: true })).toBeVisible();
       await expect(respondent.getByRole('link', { name: '응답 데이터 안내 (새 탭)' })).toHaveAttribute('href', '/response-data');
+      await respondent.getByText('이 설문 신고하기', { exact: true }).click();
+      await respondent.getByLabel('신고 사유').selectOption('phishing');
+      await respondent.getByRole('button', { name: '신고 접수', exact: true }).click();
+      await expect(respondent.getByRole('status').filter({ hasText: '신고를 접수했어요' })).toBeVisible();
       await respondent.getByText(option, { exact: true }).click();
       await respondent.getByText('첫 방문', { exact: true }).click();
       await respondent.getByText('만족', { exact: true }).click();

@@ -65,5 +65,7 @@ jobs:
         run: |
           docker exec -i supabase_db_moa-survey-e2e psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/checks/public_survey_lookup.sql
           docker exec -i supabase_db_moa-survey-e2e psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/checks/survey_trash.sql
+      - name: 공개 신고 접수와 운영자 차단·해제 확인
+        run: docker exec -i supabase_db_moa-survey-e2e psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/checks/survey_reports.sql
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
