@@ -26,6 +26,7 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
     await page.getByLabel('설문 설명').fill(collectionPurpose);
     await page.getByLabel('질문 내용', { exact: true }).fill(prompt);
     await page.getByRole('button', { name: '방문 유형·만족도 질문 추가' }).click();
+    await page.getByRole('button', { name: '만족도 1~5점 질문 추가' }).click();
     await page.getByLabel('설문 제목').fill(title);
     await expect(page.getByText(`${title.length}/120자`, { exact: true })).toBeVisible();
     await page.getByRole('button', { name: '임시 저장', exact: true }).click();
@@ -63,6 +64,7 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
       await respondent.getByText(option, { exact: true }).click();
       await respondent.getByText('첫 방문', { exact: true }).click();
       await respondent.getByText('만족', { exact: true }).click();
+      await respondent.getByRole('radio', { name: '5', exact: true }).check();
       const attempts = [];
       await respondent.route('**/rest/v1/rpc/submit_survey_response_once', async route => {
         attempts.push(route.request().postDataJSON());
@@ -108,6 +110,7 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
     await expect(page.getByRole('region', { name: '응답 기간 필터' }).getByRole('status')).toHaveText('전체 기간 · 응답 1건');
     const question = page.getByRole('article').filter({ has: page.getByRole('heading', { name: prompt }) });
     await expect(question.getByText('100%', { exact: false })).toBeVisible();
+    await expect(page.getByText('평균 5.0 / 5점', { exact: true })).toBeVisible();
   });
 
   await test.step('다른 기기에서 같은 계정으로 저장된 비교 설정을 연다', async () => {
@@ -161,5 +164,40 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
     expect(await loadRows(() => page.getByRole('button', { name: '이전', exact: true }).click())).toEqual(first);
     const refreshed = await loadRows(() => page.getByRole('button', { name: '목록 새로고침' }).click());
     expect(refreshed[0]).toBe(newest);
+  });
+
+  await test.step('응답 수 한도와 마감 시각이 각각 공개 접수를 차단한다', async () => {
+    const surveyId = shareUrl.pathname.split('/').at(-1);
+    const { data: questions } = await client.from('questions').select('id, options').eq('survey_id', surveyId);
+    const submit = () => client.rpc('submit_survey_response_once', {
+      p_survey_id: surveyId,
+      p_answers: questions.map(question => ({ question_id: question.id, value: question.options[0] })),
+      p_submission_key: randomUUID(),
+    });
+    const save = page.getByRole('button', { name: '변경 내용 저장', exact: true });
+    const max = page.getByLabel('최대 응답 수');
+    const deadline = page.getByLabel('마감 시각 (한국 시간)');
+    await page.getByRole('link', { name: '설문 편집' }).click();
+    await max.fill('22');
+    await save.click();
+    await expect(page.getByText('설문과 질문을 저장했어요.', { exact: true })).toBeVisible();
+    expect((await submit()).error?.code).toBe('42501');
+    const guest = await browser.newContext();
+    try {
+      const closed = await guest.newPage();
+      await closed.goto(shareUrl.href);
+      await expect(closed.getByRole('heading', { name: '응답 수집이 마감됐어요' })).toBeVisible();
+    } finally {
+      await guest.close();
+    }
+
+    await max.fill('');
+    await deadline.fill('2026-01-01T12:00');
+    await save.click();
+    await expect(page.getByText('설문과 질문을 저장했어요.', { exact: true })).toBeVisible();
+    const { data: stored } = await client.from('surveys').select('closes_at, max_responses').eq('id', surveyId).single();
+    expect(stored.max_responses).toBeNull();
+    expect(new Date(stored.closes_at).toISOString()).toBe('2026-01-01T03:00:00.000Z');
+    expect((await submit()).error?.code).toBe('42501');
   });
 });
