@@ -348,13 +348,16 @@ function SurveyResponses({ surveyId, period, showSpam, summarySearch, toggleSpam
   const [questions, setQuestions] = useState([]);
   const [responses, setResponses] = useState([]);
   const [answers, setAnswers] = useState([]);
-  const [page, setPage] = useState(1);
+  const [navigation, setNavigation] = useState({ starts: [null], upper: null });
+  const [hasNext, setHasNext] = useState(false);
   const [totalResponses, setTotalResponses] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [actionNotice, setActionNotice] = useState(null);
   const [moderatingId, setModeratingId] = useState(null);
   const [reload, setReload] = useState(0);
+  const { starts, upper } = navigation;
+  const cursor = starts.at(-1);
 
   useEffect(() => {
     let active = true;
@@ -382,16 +385,23 @@ function SurveyResponses({ surveyId, period, showSpam, summarySearch, toggleSpam
         setLoading(false);
         return;
       }
-      const responseQuery = supabase.from('responses').select('id, submitted_at', { count: 'exact' })
+      const responseQuery = supabase.from('responses').select('id, submitted_at', upper ? {} : { count: 'exact' })
         .eq('survey_id', surveyId).eq('is_spam', showSpam);
       if (start && end) {
         const { from, before } = resultPeriodBounds(start, end);
         responseQuery.gte('submitted_at', from).lt('submitted_at', before);
       }
+      const boundary = cursor ?? upper;
+      if (boundary) {
+        // 두 정렬 열을 함께 비교해 제출 시각이 같은 응답도 건너뛰지 않습니다.
+        const { submitted_at: timestamp, id } = boundary;
+        const idComparison = cursor ? 'lt' : 'lte';
+        responseQuery.or(`submitted_at.lt.${timestamp},and(submitted_at.eq.${timestamp},id.${idComparison}.${id})`);
+      }
       const [questionResult, responseResult] = await Promise.all([
         supabase.from('questions').select('id, prompt, type, position').eq('survey_id', surveyId).order('position', { ascending: true }),
         responseQuery.order('submitted_at', { ascending: false }).order('id', { ascending: false })
-          .range((page - 1) * RESPONSES_PER_PAGE, page * RESPONSES_PER_PAGE - 1),
+          .limit(RESPONSES_PER_PAGE + 1),
       ]);
       if (!active) return;
       if (questionResult.error || responseResult.error) {
@@ -399,11 +409,8 @@ function SurveyResponses({ surveyId, period, showSpam, summarySearch, toggleSpam
         setLoading(false);
         return;
       }
-      const responseRows = responseResult.data ?? [];
-      if (!responseRows.length && page > 1) {
-        setPage(Math.max(1, Math.ceil((responseResult.count ?? 0) / RESPONSES_PER_PAGE)));
-        return;
-      }
+      const fetchedRows = responseResult.data ?? [];
+      const responseRows = fetchedRows.slice(0, RESPONSES_PER_PAGE);
       let answerRows;
       try {
         answerRows = await loadAnswersForResponses(supabase, responseRows.map((response) => response.id));
@@ -418,7 +425,8 @@ function SurveyResponses({ surveyId, period, showSpam, summarySearch, toggleSpam
       setQuestions(questionResult.data ?? []);
       setResponses(responseRows);
       setAnswers(answerRows);
-      setTotalResponses(responseResult.count ?? responseRows.length);
+      if (!upper) setTotalResponses(responseResult.count ?? responseRows.length);
+      setHasNext(fetchedRows.length > RESPONSES_PER_PAGE);
       setLoading(false);
     }
     loadResponses().catch(() => {
@@ -427,7 +435,12 @@ function SurveyResponses({ surveyId, period, showSpam, summarySearch, toggleSpam
       setLoading(false);
     });
     return () => { active = false; };
-  }, [page, surveyId, user?.id, start, end, invalid, showSpam, reload]);
+  }, [cursor, upper, surveyId, user?.id, start, end, invalid, showSpam, reload]);
+
+  function refreshResponses() {
+    setNavigation({ starts: [null], upper: null });
+    setReload(value => value + 1);
+  }
 
   async function moveResponse(responseId) {
     if (moderatingId) return;
@@ -439,8 +452,7 @@ function SurveyResponses({ surveyId, period, showSpam, summarySearch, toggleSpam
       if (updateError) throw updateError;
       setActionNotice(data ? { tone: 'success', message: showSpam ? '응답을 복원했어요.' : '스팸으로 표시했어요. 분석과 CSV에서 제외됩니다.' }
         : { tone: 'info', message: '응답 상태가 바뀌어 목록을 새로 불러왔어요.' });
-      setPage(1);
-      setReload(value => value + 1);
+      refreshResponses();
     } catch {
       setActionNotice({ tone: 'error', message: '응답 상태를 변경하지 못했어요. 잠시 후 다시 시도해 주세요.' });
     } finally {
@@ -451,7 +463,7 @@ function SurveyResponses({ surveyId, period, showSpam, summarySearch, toggleSpam
   const responseAnswers = (responseId) => answers.filter((answer) => answer.response_id === responseId);
 
   if (loading) return <div className="survey-loading survey-editor-loading" role="status"><LoaderCircle className="survey-spinner" size={23} /> 응답을 불러오고 있어요…</div>;
-  if (error || !survey) return <section className="survey-page"><DatabaseNotice>{error || '설문을 찾을 수 없어요.'}</DatabaseNotice><Link className="survey-button survey-button-secondary" to="/surveys"><ArrowLeft size={16} />내 설문으로</Link></section>;
+  if (error || !survey) return <section className="survey-page"><DatabaseNotice>{error || '설문을 찾을 수 없어요.'}</DatabaseNotice><button type="button" className="survey-button survey-button-secondary" onClick={refreshResponses}>목록 새로고침</button><Link className="survey-button survey-button-secondary" to="/surveys"><ArrowLeft size={16} />내 설문으로</Link></section>;
 
   return (
     <section className="survey-page">
@@ -461,16 +473,17 @@ function SurveyResponses({ surveyId, period, showSpam, summarySearch, toggleSpam
           <Link className="survey-button survey-button-secondary" to={{ pathname: `/results/${surveyId}`, search: summarySearch }}><BarChart3 size={15} />요약 분석</Link>
           <Link className="survey-button survey-button-secondary" to={{ pathname: `/surveys/${surveyId}/responses`, search: toggleSpamSearch }}>{showSpam ? '유효 응답 보기' : '스팸 응답 보기'}</Link>
           <Link className="survey-button survey-button-secondary" to={`/surveys/${surveyId}/edit`}>설문 편집<ArrowRight size={16} /></Link>
+          {!invalid && <button className="survey-button survey-button-secondary" type="button" disabled={moderatingId !== null} onClick={refreshResponses}>목록 새로고침</button>}
         </div>
       </div>
       {actionNotice && <DatabaseNotice tone={actionNotice.tone}>{actionNotice.message}</DatabaseNotice>}
       {invalid ? <DatabaseNotice>요약 분석에서 시작일과 종료일을 확인해 주세요.</DatabaseNotice> :
-        <p role="status">{start ? start + ' ~ ' + end : '전체 기간'} · {showSpam ? '스팸 응답' : '응답'} {totalResponses}건</p>}
+        <p role="status">{start ? start + ' ~ ' + end : '전체 기간'} · {showSpam ? '스팸 응답' : '응답'} {totalResponses}건{upper && ' (첫 조회 기준)'}</p>}
       {responses.length ? (
         <div className="survey-response-list">
-          {responses.map((response, index) => (
+          {responses.map((response) => (
             <article className="survey-response-card" key={response.id}>
-              <h2>응답 {totalResponses - (page - 1) * RESPONSES_PER_PAGE - index}</h2>
+              <h2>응답</h2>
               <time>{response.submitted_at && !Number.isNaN(new Date(response.submitted_at).getTime()) ? new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(response.submitted_at)) : '시간 정보 없음'}</time>
               <div className="survey-response-answers">
                 {questions.map((question) => {
@@ -486,10 +499,18 @@ function SurveyResponses({ surveyId, period, showSpam, summarySearch, toggleSpam
             </article>
           ))}
         </div>
-      ) : invalid ? null : start ? <FilteredResponsesEmpty onReset={() => setPreset('all')} /> : showSpam ?
+      ) : invalid ? null : cursor ? <div className="survey-empty-state"><h2>이 페이지에 표시할 응답이 없어요</h2><p>이전 페이지로 돌아가거나 목록을 새로고침해 주세요.</p></div> : start ? <FilteredResponsesEmpty onReset={() => setPreset('all')} /> : showSpam ?
         <div className="survey-empty-state"><h2>스팸으로 표시한 응답이 없어요</h2></div> :
         <div className="survey-empty-state"><span className="survey-empty-icon"><FileText size={25} /></span><h2>표시할 응답이 없어요</h2><SurveyShareLink surveyId={surveyId} /></div>}
-      {totalResponses > RESPONSES_PER_PAGE && <nav className="survey-pagination" aria-label="응답 페이지"><span>{page} / {Math.ceil(totalResponses / RESPONSES_PER_PAGE)} 페이지</span><div><button className="survey-button survey-button-secondary" type="button" disabled={page === 1} onClick={() => setPage((current) => current - 1)}>이전</button><button className="survey-button survey-button-secondary" type="button" disabled={page >= Math.ceil(totalResponses / RESPONSES_PER_PAGE)} onClick={() => setPage((current) => current + 1)}>다음</button></div></nav>}
+      {(cursor || hasNext) && <nav className="survey-pagination" aria-label="응답 페이지">
+        <span>{starts.length} 페이지</span>
+        <div>
+          <button className="survey-button survey-button-secondary" type="button" disabled={!cursor || moderatingId !== null}
+            onClick={() => setNavigation({ starts: starts.slice(0, -1), upper })}>이전</button>
+          <button className="survey-button survey-button-secondary" type="button" disabled={!hasNext || moderatingId !== null}
+            onClick={() => setNavigation({ starts: [...starts, responses.at(-1)], upper: upper ?? responses[0] })}>다음</button>
+        </div>
+      </nav>}
     </section>
   );
 }
