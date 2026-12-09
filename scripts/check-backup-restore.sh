@@ -14,8 +14,9 @@ docker exec "$container" createdb -h /var/run/postgresql -U postgres --template=
 # 템플릿이 만든 빈 public 스키마를 제거해 백업의 CREATE SCHEMA가 적용되도록 합니다.
 docker exec "$container" psql -h /var/run/postgresql -U postgres -d "$restore_db" -Xq -v ON_ERROR_STOP=1 \
   -c 'drop schema public'
-docker exec -i "$container" pg_restore -h /var/run/postgresql -U postgres -d "$restore_db" \
-  --no-owner --exit-on-error < "$archive"
+# 격리 컨테이너의 관리자 역할로 Auth를 포함한 원래 소유자와 접근 권한을 복원합니다.
+docker exec -i "$container" pg_restore -h /var/run/postgresql -U supabase_admin -d "$restore_db" \
+  --exit-on-error < "$archive"
 
 read_counts() {
   docker exec -i "$container" psql -h /var/run/postgresql -U postgres -d "$1" -XqAt -v ON_ERROR_STOP=1 <<'SQL'
