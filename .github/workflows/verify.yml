@@ -32,7 +32,7 @@ jobs:
        github.event.deployment.environment == 'Production' &&
        github.event.deployment_status.state == 'success' &&
        github.event.deployment_status.creator.login == 'vercel[bot]')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
