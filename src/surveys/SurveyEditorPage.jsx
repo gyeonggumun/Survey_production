@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase.js';
 import { getSurveyPublishError } from './surveyValidation.js';
 import { ratingOptions } from './ratingScale.js';
 import SurveyShareLink from './SurveyShareLink.jsx';
+import SurveyLivePreview from './SurveyLivePreview.jsx';
 import AnalysisPlanner from './AnalysisPlanner.jsx';
 import { loadAnalysisPlan, resolvePlan } from './analysisPlan.js';
 import { clearEditorDraft, editorDraftKey, readEditorDraft, storeEditorDraft } from './editorDraft.js';
@@ -364,7 +365,7 @@ export default function SurveyEditorPage() {
       {status === 'closed' && <Notice tone="info">수동으로 마감했어요. 같은 링크로 다시 받으려면 마감 시각과 응답 한도를 확인한 뒤 ‘응답 수집 재개’를 눌러 주세요.</Notice>}
       {automaticClosure && <Notice tone="info">{collectionLabels[collection]} 상태예요. {automaticClosure} 변경을 저장하면 같은 링크에 적용돼요.</Notice>}
       {collection === 'restricted' && <Notice tone="info">현재 공개 링크에서 응답을 받을 수 없어요. 최신 접수 건수와 수집 설정을 확인해 주세요.</Notice>}
-      {previewMode ? <div className="survey-live-preview-wrap"><div className="survey-live-preview-heading"><Eye size={17} /><span>응답자 미리보기</span></div><article className="survey-live-preview"><div className="survey-preview-brand"><img className="survey-preview-mark" src="/moa-logo.svg" alt="" />모아 설문</div><h2>{title || '설문 제목을 입력해 주세요'}</h2>{description && <p className="survey-preview-description">{description}</p>}{questions.map((question, index) => <section className="survey-preview-question" key={question.id}><h3>{index + 1}. {question.prompt || '질문 내용을 입력해 주세요'}{question.required && <span className="survey-required-mark">필수</span>}</h3>{question.type === 'text' ? <textarea disabled rows={3} placeholder="답변을 입력해 주세요" /> : (question.options ?? []).map((option, optionIndex) => <div className="survey-preview-option" key={`${question.id}-${optionIndex}`}><span className={question.type === 'single' ? 'survey-option-control survey-option-radio' : 'survey-option-control'} />{option}</div>)}</section>)}<button className="survey-button survey-button-primary survey-preview-submit" type="button" disabled>미리보기 · 제출 불가</button></article></div> : (
+      {previewMode ? <SurveyLivePreview title={title} description={description} questions={questions} /> : (
         <div className="survey-editor-layout" inert={isBusy ? '' : undefined}>
           <div className="survey-editor-main">
             {status !== 'draft' && routeSurveyId && <SurveyShareLink surveyId={routeSurveyId} closed={linkClosed} />}

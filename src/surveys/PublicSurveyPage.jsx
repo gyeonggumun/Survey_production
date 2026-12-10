@@ -7,9 +7,9 @@ import { responseDraftEntries, restoreResponseDraft, saveResponseDraft } from '.
 import { readPendingSubmission, storePendingSubmission } from './pendingSubmission.js';
 import { linkUnavailable, loadFailure, submissionIssue } from './responseErrors.js';
 import { getRequiredProgress } from './requiredProgress.js';
+import { SurveyResponseIntro, SurveyResponseProgress, SurveyResponseQuestion } from './SurveyResponseContent.jsx';
 import SurveyReportForm from './SurveyReportForm.jsx';
 import './surveys.css';
-import './public-survey.css';
 
 async function isCollectionClosed(surveyId) {
   const { data, error } = await supabase.rpc('is_survey_closed', { p_survey_id: surveyId });
@@ -105,14 +105,6 @@ function PublicSurveyForm({ surveyId }) {
     const next = { ...answers, [questionId]: value };
     setAnswers(next);
     setStorageFailed(!saveResponseDraft(surveyId, questions, next));
-  };
-
-  // 복수 선택 항목은 이미 선택했으면 제거하고, 아니면 목록에 추가합니다.
-  const toggleMultipleAnswer = (questionId, option) => {
-    const selected = answers[questionId] ?? [];
-    setAnswer(questionId, selected.includes(option)
-      ? selected.filter(item => item !== option)
-      : [...selected, option]);
   };
 
   const editRejectedAnswers = () => {
@@ -261,85 +253,16 @@ function PublicSurveyForm({ surveyId }) {
   return (
     <main className="public-survey-shell">
       <article className="public-survey-card">
-        <header className="public-survey-brand"><img className="survey-preview-mark" src="/moa-logo.svg" alt="" />모아 설문</header>
-        <span className="survey-eyebrow">SURVEY</span>
-        <h1 ref={formHeading} tabIndex={-1}>{survey.title}</h1>
-        {survey.description && <p className="public-survey-description">{survey.description}</p>}
-        <section className="public-response-notice" aria-labelledby="response-data-heading">
-          <h2 id="response-data-heading">응답을 제출하기 전에</h2>
-          <p>설문 작성자가 답변과 제출 시각을 확인할 수 있어요. {survey.description
-            ? '수집 목적, 보관 기간, 삭제 문의처는 설문 설명을 확인해 주세요.'
-            : '수집 목적, 보관 기간, 삭제가 궁금하면 설문 링크를 받은 경로에서 작성자에게 문의해 주세요.'}
-            {' '}설문에 필요하지 않은 개인정보는 입력하지 마세요.</p>
-          <a href="/response-data" target="_blank" rel="noopener">응답 데이터 안내 (새 탭)</a>
-        </section>
-        <div className="public-survey-progress">
-          <span>전체 질문 {questions.length}개</span>
-          <strong role="status">{total ? `필수 ${total}개 중 ${completed}개 완료` : '모두 선택 질문'}</strong>
-          {total > 0 && <progress value={completed} max={total} aria-label="필수 질문 완료 수" />}
-        </div>
+        <SurveyResponseIntro title={survey.title} description={survey.description} headingRef={formHeading} />
+        <SurveyResponseProgress questionCount={questions.length} total={total} completed={completed} />
         <p className="public-survey-meta">{storageFailed ? '이 탭에 답변을 임시 저장할 수 없어요. 제출할 때까지 화면을 열어 두세요.' :
           restored ? '이 탭에서 작성하던 답변을 복원했어요.' : '같은 탭에서 새로고침해도 작성 중인 답변을 이어갈 수 있어요.'}</p>
 
         <form onSubmit={submit} noValidate>
-          {questions.map((question, index) => {
-            const errorId = showMissing && missingIds.has(question.id) ? `missing-${question.id}` : undefined;
-            const validationProps = { 'aria-invalid': errorId ? true : undefined, 'aria-describedby': errorId };
-            return (
-              <fieldset className="public-question" key={question.id} id={`public-question-${question.id}`} tabIndex={-1}>
-                <legend>{index + 1}. {question.prompt}{question.required && <span className="survey-required-mark">필수</span>}</legend>
-                {question.type === 'text' ? (
-                  <textarea
-                    className="public-answer-text"
-                    value={answers[question.id] ?? ''}
-                    onChange={(event) => setAnswer(question.id, event.target.value)}
-                    maxLength={5000}
-                    rows={4}
-                    placeholder="답변을 입력해 주세요"
-                    aria-label={question.prompt}
-                    required={question.required}
-                    {...validationProps}
-                  />
-                ) : (
-                  <div className="public-answer-options">
-                    {(question.options ?? []).map((option, optionIndex) => {
-                      const inputId = `answer-${question.id}-${optionIndex}`;
-                      if (question.type === 'multiple') {
-                        const checked = (answers[question.id] ?? []).includes(option);
-                        return (
-                          <label className="public-answer-option" htmlFor={inputId} key={inputId}>
-                            <input id={inputId} type="checkbox" checked={checked} onChange={() => toggleMultipleAnswer(question.id, option)} {...validationProps} />
-                            <span className="public-choice-control public-choice-checkbox" aria-hidden="true" />
-                            <span>{option}</span>
-                          </label>
-                        );
-                      }
-                      return (
-                        <label className="public-answer-option" htmlFor={inputId} key={inputId}>
-                          <input
-                            id={inputId}
-                            type="radio"
-                            name={`answer-${question.id}`}
-                            value={option}
-                            checked={answers[question.id] === option}
-                            onChange={() => setAnswer(question.id, option)}
-                            required={question.required}
-                            {...validationProps}
-                          />
-                          <span className="public-choice-control public-choice-radio" aria-hidden="true" />
-                          <span>{option}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                )}
-                {errorId && <p className="public-question-error" id={errorId}>
-                  {question.type === 'text' ? '필수 질문이에요. 답변을 입력해 주세요.' :
-                    question.type === 'multiple' ? '필수 질문이에요. 선택지를 하나 이상 골라 주세요.' : '필수 질문이에요. 선택지를 하나 골라 주세요.'}
-                </p>}
-              </fieldset>
-            );
-          })}
+          {questions.map((question, index) => (
+            <SurveyResponseQuestion key={question.id} question={question} index={index} answer={answers[question.id]}
+              invalid={showMissing && missingIds.has(question.id)} onAnswer={setAnswer} />
+          ))}
 
           {issue && <div className="survey-notice" role="alert">{issue.message}</div>}
           <button className="survey-button survey-button-primary public-submit-button" type="submit" disabled={submitting}>

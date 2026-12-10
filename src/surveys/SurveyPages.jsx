@@ -22,6 +22,7 @@ import { downloadResponsesCsv } from './resultExport.js';
 import { loadResultExport, resultScope, summarizeCounts, useResultRpc } from './resultQueries.js';
 import { createSurveyCopyPayload } from './surveyCopy.js';
 import SurveyShareLink from './SurveyShareLink.jsx';
+import SurveyLivePreview from './SurveyLivePreview.jsx';
 import CustomerInsights from './CustomerInsights.jsx';
 import { formatRatingAverage, isRatingScale } from './ratingScale.js';
 import { loadAnalysisPlan } from './analysisPlan.js';
@@ -301,31 +302,6 @@ export function SurveyPreviewPage() {
       {survey.status !== 'draft' && survey.owner_id === user?.id && <SurveyShareLink surveyId={survey.id} closed={collection === 'published' ? null : collection !== 'collecting'} />}
       <SurveyLivePreview title={survey.title} description={survey.description} questions={questions} />
     </section>
-  );
-}
-
-function SurveyLivePreview({ title, description, questions }) {
-  return (
-    <div className="survey-live-preview-wrap">
-      <div className="survey-live-preview-heading"><FileText size={17} /><span>응답자 미리보기</span></div>
-      <article className="survey-live-preview">
-        <div className="survey-preview-brand"><img className="survey-preview-mark" src="/moa-logo.svg" alt="" />모아 설문</div>
-        <h2>{title.trim() || '설문 제목을 입력해 주세요'}</h2>
-        {description.trim() && <p className="survey-preview-description">{description}</p>}
-        <div className="survey-preview-progress">질문 {questions.length}개</div>
-        {questions.length ? questions.map((question, index) => (
-          <section className="survey-preview-question" key={question.id}>
-            <h3>{index + 1}. {question.prompt || '질문 내용을 입력해 주세요'}{question.required && <span className="survey-required-mark">필수</span>}</h3>
-            {question.type === 'text' ? (
-              <textarea rows={3} disabled placeholder="답변을 입력해 주세요" />
-            ) : (question.options ?? []).map((option, optionIndex) => (
-              <div className="survey-preview-option" key={`${question.id}-${optionIndex}`}><span className={question.type === 'single' ? 'survey-option-control survey-option-radio' : 'survey-option-control'} />{option || `선택지 ${optionIndex + 1}`}</div>
-            ))}
-          </section>
-        )) : <p className="survey-preview-empty">질문을 추가하면 여기에 표시돼요.</p>}
-        <button className="survey-button survey-button-primary survey-preview-submit" type="button" disabled>미리보기 · 제출 불가</button>
-      </article>
-    </div>
   );
 }
 
