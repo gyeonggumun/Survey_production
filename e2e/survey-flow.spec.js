@@ -190,6 +190,7 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
     await max.fill('22');
     await save.click();
     await expect(page.getByText('설문과 질문을 저장했어요.', { exact: true })).toBeVisible();
+    await expect(page.getByText('응답 수 도달', { exact: true })).toBeVisible();
     expect((await submit()).error?.code).toBe('42501');
     const guest = await browser.newContext();
     try {
@@ -208,5 +209,25 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
     expect(stored.max_responses).toBeNull();
     expect(new Date(stored.closes_at).toISOString()).toBe('2026-01-01T03:00:00.000Z');
     expect((await submit()).error?.code).toBe('42501');
+    await expect(page.getByText('시간 마감', { exact: true })).toBeVisible();
+
+    const counted = await client.from('surveys').select('responses(count)').eq('id', surveyId).single();
+    expect(counted.error).toBeNull();
+    expect(counted.data.responses).toEqual([{ count: 22 }]);
+
+    await page.getByRole('link', { name: '내 설문', exact: true }).first().click();
+    await page.getByRole('button', { name: '수집 마감', exact: true }).click();
+    const surveyRow = page.getByRole('article').filter({ hasText: title });
+    await expect(surveyRow.getByText('시간 마감', { exact: true })).toBeVisible();
+    await surveyRow.getByRole('link', { name: `${title} 수정` }).click();
+
+    await deadline.fill('');
+    await save.click();
+    await expect(page.getByText('수집 중', { exact: true })).toBeVisible();
+    expect((await submit()).error).toBeNull();
+    await page.getByRole('button', { name: '응답 수집 마감', exact: true }).click();
+    await expect(page.getByText('수동 마감', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '응답 수집 재개', exact: true }).click();
+    await expect(page.getByText('수집 중', { exact: true })).toBeVisible();
   });
 });
