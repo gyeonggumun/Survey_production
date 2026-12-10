@@ -65,7 +65,9 @@ jobs:
       - name: 공개 신고 접수와 운영자 차단·해제 확인
         run: docker exec -i supabase_db_moa-survey-e2e psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/checks/survey_reports.sql
       - name: 관리자 지표 권한과 2단계 인증 확인
-        run: docker exec -i supabase_db_moa-survey-e2e psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/checks/operations_dashboard.sql
+        run: |
+          docker exec -i supabase_db_moa-survey-e2e psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/checks/operations_dashboard.sql
+          docker exec -i supabase_db_moa-survey-e2e psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/checks/creator_activation.sql
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - name: 별도 데이터베이스에서 백업 복원 검증
