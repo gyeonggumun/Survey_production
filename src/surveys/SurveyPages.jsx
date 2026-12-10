@@ -30,7 +30,7 @@ import ResultTextAnswers from './ResultTextAnswers.jsx';
 import './surveys.css';
 import './results.css';
 
-import { statusLabels } from './surveyStatus.js';
+import { collectionLabels, collectionStatus, statusLabels } from './surveyStatus.js';
 const RESPONSES_PER_PAGE = 20;
 
 function errorText(error, fallback) {
@@ -79,7 +79,7 @@ function SurveyList({ showTrash }) {
       setLoadError('');
       const { data, error } = showTrash
         ? await supabase.rpc('list_trashed_surveys').order('trashed_at', { ascending: false })
-        : await supabase.from('surveys').select('id, title, description, status, updated_at')
+        : await supabase.from('surveys').select('id, title, description, status, updated_at, closes_at, max_responses, responses(count)')
           .eq('owner_id', user.id).order('updated_at', { ascending: false });
       if (!active) return;
       if (error) {
@@ -100,8 +100,14 @@ function SurveyList({ showTrash }) {
 
   const visibleSurveys = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase('ko');
-    return surveys.filter((survey) => {
-      const matchesStatus = filter === 'all' || survey.status === filter;
+    return surveys.map((survey) => ({
+      ...survey,
+      collection: collectionStatus(survey.status, {
+        deadline: survey.closes_at, maximum: survey.max_responses, count: survey.responses?.[0]?.count,
+      }),
+    })).filter((survey) => {
+      const filterStatus = survey.collection === 'draft' || survey.collection === 'published' ? survey.collection : 'closed';
+      const matchesStatus = filter === 'all' || filterStatus === filter;
       const matchesQuery = !normalized || `${survey.title ?? ''} ${survey.description ?? ''}`.toLocaleLowerCase('ko').includes(normalized);
       return matchesStatus && matchesQuery;
     });
@@ -193,7 +199,7 @@ function SurveyList({ showTrash }) {
                     : <Link to={`/surveys/${survey.id}`} className="survey-list-title">{survey.title || '제목 없는 설문'}</Link>}
                   <span className="survey-list-description">{survey.description || '설명 없음'} · {showTrash ? '이동' : '수정'} {formatDate(showTrash ? survey.trashed_at : survey.updated_at)}</span>
                 </div>
-                {!showTrash && <span className={`survey-status survey-status-${survey.status}`}><span />{statusLabels[survey.status] ?? '상태 확인 필요'}</span>}
+                {!showTrash && <span className={`survey-status survey-status-${survey.collection}`}><span />{collectionLabels[survey.collection] ?? '상태 확인 필요'}</span>}
                 <div className="survey-list-actions">
                   {showTrash ? <button className="survey-button survey-button-secondary" type="button" disabled={Boolean(movingId)} onClick={() => moveSurvey(survey)} aria-label={`${survey.title || '제목 없는 설문'} 복구`}>
                     {movingId === survey.id ? <LoaderCircle className="survey-spinner" size={16} /> : <RotateCcw size={16} />}복구
@@ -233,6 +239,7 @@ export function SurveyPreviewPage() {
   const { user } = useAuth();
   const [survey, setSurvey] = useState(null);
   const [questions, setQuestions] = useState([]);
+  const [serverClosed, setServerClosed] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -247,7 +254,7 @@ export function SurveyPreviewPage() {
       setLoading(true);
       setError('');
       const { data, error: surveyError } = await supabase.from('surveys')
-        .select('id, title, description, status, owner_id, created_at, updated_at')
+        .select('id, title, description, status, owner_id, created_at, updated_at, closes_at, max_responses, responses(count)')
         .eq('id', surveyId)
         .maybeSingle();
       if (!active) return;
@@ -258,15 +265,17 @@ export function SurveyPreviewPage() {
         setLoading(false);
         return;
       }
-      const { data: rows, error: questionError } = await supabase.from('questions')
-        .select('id, prompt, type, required, options, position')
-        .eq('survey_id', surveyId)
-        .order('position', { ascending: true });
+      const [questionResult, closureResult] = await Promise.all([
+        supabase.from('questions').select('id, prompt, type, required, options, position')
+          .eq('survey_id', surveyId).order('position', { ascending: true }),
+        data.status === 'published' ? supabase.rpc('is_survey_closed', { p_survey_id: surveyId }) : null,
+      ]);
       if (!active) return;
-      if (questionError) setError(errorText(questionError, '질문을 불러오지 못했어요.'));
+      if (questionResult.error) setError(errorText(questionResult.error, '질문을 불러오지 못했어요.'));
       else {
         setSurvey(data);
-        setQuestions(rows ?? []);
+        setQuestions(questionResult.data ?? []);
+        setServerClosed(closureResult?.data ?? null);
       }
       setLoading(false);
     }
@@ -277,16 +286,19 @@ export function SurveyPreviewPage() {
   if (loading) return <div className="survey-loading survey-editor-loading" role="status"><LoaderCircle className="survey-spinner" size={23} /> 설문을 불러오고 있어요…</div>;
   if (error || !survey) return <section className="survey-page"><DatabaseNotice>{error || '설문을 찾을 수 없어요.'}</DatabaseNotice><Link className="survey-button survey-button-secondary" to="/surveys"><ArrowLeft size={16} />내 설문으로</Link></section>;
 
+  const collection = collectionStatus(survey.status, {
+    deadline: survey.closes_at, maximum: survey.max_responses, count: survey.responses?.[0]?.count, serverClosed,
+  });
   return (
     <section className="survey-page">
       <div className="survey-editor-heading">
         <div><Link className="survey-back-link" to="/surveys"><ArrowLeft size={15} />내 설문</Link><h1>설문 미리보기</h1><p>응답자 화면의 내용을 확인해요.</p></div>
         <div className="survey-editor-actions">
-          <span className={`survey-status survey-status-${survey.status}`}><span />{statusLabels[survey.status]}</span>
+          <span className={`survey-status survey-status-${collection}`}><span />{collectionLabels[collection]}</span>
           {survey.owner_id === user?.id && <Link className="survey-button survey-button-primary" to={`/surveys/${survey.id}/edit`}>편집하기<ArrowRight size={16} /></Link>}
         </div>
       </div>
-      {survey.status !== 'draft' && survey.owner_id === user?.id && <SurveyShareLink surveyId={survey.id} closed={survey.status === 'closed'} />}
+      {survey.status !== 'draft' && survey.owner_id === user?.id && <SurveyShareLink surveyId={survey.id} closed={collection === 'published' ? null : collection !== 'collecting'} />}
       <SurveyLivePreview title={survey.title} description={survey.description} questions={questions} />
     </section>
   );

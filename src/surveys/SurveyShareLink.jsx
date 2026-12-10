@@ -23,7 +23,7 @@ export default function SurveyShareLink({ surveyId, closed = false }) {
     <aside className="survey-share-card" aria-label="설문 공개 링크">
       <div className="survey-share-copy">
         <strong>응답 링크</strong>
-        <p>{closed ? '이 링크를 열면 수집 마감 안내가 표시돼요.' : '이 링크로 로그인 없이 응답할 수 있어요.'}</p>
+        <p>{closed === null ? '링크를 열어 현재 응답 가능 여부를 확인할 수 있어요.' : closed ? '현재 이 링크에서는 새 응답을 받지 않아요.' : '이 링크로 로그인 없이 응답할 수 있어요.'}</p>
         <code>{publicUrl}</code>
       </div>
       <div className="survey-share-actions">

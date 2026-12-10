@@ -59,8 +59,10 @@
 .survey-list-description { overflow: hidden; color: #9aa59e; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
 .survey-status { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 6px; background: #f2f5f3; color: #7d8d83; font-size: 9px; font-weight: 700; white-space: nowrap; }
 .survey-status > span { width: 6px; height: 6px; border-radius: 50%; background: #a6b2aa; }
-.survey-status-published { background: #edf8f0; color: #438260; }
-.survey-status-published > span { background: #55ae78; }
+.survey-status-published, .survey-status-collecting { background: #edf8f0; color: #31714e; }
+.survey-status-published > span, .survey-status-collecting > span { background: #55ae78; }
+.survey-status-deadline, .survey-status-limit, .survey-status-both, .survey-status-restricted { background: #fff3df; color: #8c530c; }
+.survey-status-deadline > span, .survey-status-limit > span, .survey-status-both > span, .survey-status-restricted > span { background: #c57d27; }
 .survey-list-actions { display: flex; align-items: center; gap: 3px; }
 .survey-icon-action { display: inline-grid; width: 33px; height: 33px; place-items: center; border: 1px solid transparent; border-radius: 8px; background: transparent; color: #809188; cursor: pointer; }
 .survey-icon-action:hover:not(:disabled) { border-color: #e3eee7; background: #f3f9f5; color: #288364; }
