@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase.js';
+import OperationsReports from './OperationsReports.jsx';
 import '../surveys/surveys.css';
 import '../surveys/results.css';
 import './operations.css';
@@ -19,6 +20,7 @@ const dateTime = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeSty
 export default function OperationsPage() {
   const [days, setDays] = useState(7);
   const [attempt, setAttempt] = useState(0);
+  const [section, setSection] = useState('metrics');
   const [view, setView] = useState({ state: 'loading' });
   const reload = () => setAttempt(value => value + 1);
 
@@ -62,7 +64,16 @@ export default function OperationsPage() {
       {view.state === 'denied' && <p role="alert">운영 지표를 볼 수 있는 계정이 아닙니다.</p>}
       {view.state === 'error' && <p role="alert">운영 지표를 불러오지 못했어요. <button type="button" onClick={reload}>다시 시도</button></p>}
       {view.state === 'verify' && <VerifyOperator factorId={view.factorId} onVerified={reload} />}
-      {view.state === 'ready' && <OperationsReport report={view.report} activation={view.activation} days={days} onDaysChange={setDays} />}
+      {view.state === 'ready' && <>
+        <nav className="operations-queue-actions" aria-label="관리자 메뉴">
+          <button type="button" className="survey-button survey-button-secondary" aria-pressed={section === 'metrics'} onClick={() => {
+            if (section !== 'metrics') { setSection('metrics'); reload(); }
+          }}>운영 현황</button>
+          <button type="button" className="survey-button survey-button-secondary" aria-pressed={section === 'reports'} onClick={() => setSection('reports')}>설문 신고 관리</button>
+        </nav>
+        {section === 'reports' ? <OperationsReports /> :
+          <OperationsReport report={view.report} activation={view.activation} days={days} onDaysChange={setDays} />}
+      </>}
     </main>
   );
 }

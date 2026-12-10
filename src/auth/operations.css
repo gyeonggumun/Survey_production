@@ -6,3 +6,5 @@
 .operations-verify code { overflow-wrap: anywhere; }
 .operations-table table { width: 100%; border-collapse: collapse; }
 .operations-table th, .operations-table td { padding: 8px 4px; border-bottom: 1px solid #d6e5dc; text-align: left; }
+.operations-queue-actions { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.operations-report-row { padding: 12px 0; border-bottom: 1px solid #d6e5dc; overflow-wrap: anywhere; }
