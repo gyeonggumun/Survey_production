@@ -1,0 +1,8 @@
+.operations-page { max-width: 960px; margin: 28px auto; padding: 0 16px; }
+.operations-page > section, .operations-page > header { margin-bottom: 18px; }
+.operations-page section > p { margin: 8px 0 0; overflow-wrap: anywhere; }
+.operations-verify { display: grid; justify-items: start; gap: 12px; }
+.operations-verify input { display: block; }
+.operations-verify code { overflow-wrap: anywhere; }
+.operations-table table { width: 100%; border-collapse: collapse; }
+.operations-table th, .operations-table td { padding: 8px 4px; border-bottom: 1px solid #d6e5dc; text-align: left; }

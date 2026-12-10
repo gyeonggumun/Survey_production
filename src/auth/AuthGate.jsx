@@ -4,6 +4,7 @@ import PublicSurveyPage from '../surveys/PublicSurveyPage.jsx';
 import SurveyFlow from '../surveys/SurveyFlow.jsx';
 import { useAuth } from './AuthContext.jsx';
 import AuthPage from './AuthPage.jsx';
+import OperationsPage from './OperationsPage.jsx';
 import { DemoPage, ResponseDataPage, WelcomePage } from '../landing/WelcomePages.jsx';
 
 function SessionLoadingScreen() {
@@ -47,6 +48,8 @@ export default function AuthGate() {
   if (!user) {
     return <Navigate to="/auth" replace state={{ from: location }} />;
   }
+
+  if (location.pathname === '/admin') return <OperationsPage key={user.id} />;
 
   // 설문 및 응답 결과 영역은 인증 사용자용 데이터베이스 화면을 사용합니다.
   if (/^\/(?:surveys|results)(?:\/|$)/.test(location.pathname)) return <SurveyFlow />;
