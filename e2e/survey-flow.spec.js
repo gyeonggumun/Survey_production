@@ -33,6 +33,25 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
     await page.getByRole('button', { name: '만족도 1~5점 질문 추가' }).click();
     await page.getByLabel('설문 제목').fill(title);
     await expect(page.getByText(`${title.length}/120자`, { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: '미리보기', exact: true }).click();
+    const preview = page.getByRole('region', { name: '응답자 미리보기' });
+    const card = preview.getByRole('article');
+    await expect(preview.getByRole('heading', { name: title })).toBeVisible();
+    await expect(preview.getByRole('heading', { name: '응답을 제출하기 전에' })).toBeVisible();
+    const wide = await card.boundingBox();
+    await preview.getByRole('button', { name: '휴대폰' }).click();
+    await expect(preview.getByRole('button', { name: '휴대폰' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(card).toHaveCSS('padding-left', '16px');
+    expect((await card.boundingBox()).width).toBeLessThan(wide.width);
+    await preview.getByText('5', { exact: true }).click();
+    await expect(preview.getByRole('radio', { name: '5', exact: true })).toBeChecked();
+    await expect(preview.getByRole('status')).toContainText('1개 완료');
+    await preview.getByRole('button', { name: '넓게' }).click();
+    await expect(preview.getByRole('radio', { name: '5', exact: true })).toBeChecked();
+    await expect(preview.getByRole('button', { name: '응답 제출하기' })).toBeDisabled();
+    await page.getByRole('button', { name: '편집으로 돌아가기' }).click();
+    await expect(page.getByLabel('설문 제목')).toHaveValue(title);
     await page.getByRole('button', { name: '임시 저장', exact: true }).click();
     await expect(page).toHaveURL(/\/surveys\/[a-f0-9-]+\/edit$/);
     await expect(page.getByLabel('설문 제목')).toHaveValue(title);
@@ -45,7 +64,7 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
   expect(shareUrl.pathname).toMatch(/^\/s\/[a-f0-9-]+$/);
 
   await test.step('세션을 공유하지 않는 브라우저에서 공개 설문에 응답한다', async () => {
-    const guest = await browser.newContext();
+    const guest = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
     try {
       const respondent = await guest.newPage();
       const calls = [];
@@ -63,6 +82,8 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
         const screen = await respondent.locator('main').innerText({ timeout: 2_000 }).catch(() => '공개 설문 화면이 열리지 않음');
         throw new Error(`공개 설문 화면: ${screen.slice(0, 350)}\nAPI 및 화면 오류: ${calls.join(', ')}`, { cause: error });
       }
+      await expect(respondent.getByRole('article')).toHaveCSS('padding-left', '16px');
+      expect(await respondent.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
       await expect(respondent.getByText(collectionPurpose, { exact: true })).toBeVisible();
       await expect(respondent.getByRole('link', { name: '응답 데이터 안내 (새 탭)' })).toHaveAttribute('href', '/response-data');
       await respondent.getByText('이 설문 신고하기', { exact: true }).click();
