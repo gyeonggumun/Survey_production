@@ -38,9 +38,13 @@ export default function OperationsPage() {
         if (factors.error) throw factors.error;
         return { state: 'verify', factorId: factors.data.totp.find(item => item.status === 'verified')?.id };
       }
-      const result = await supabase.rpc('operations_metrics', { p_days: days });
+      const [result, activation] = await Promise.all([
+        supabase.rpc('operations_metrics', { p_days: days }),
+        supabase.rpc('operations_activation', { p_days: days }),
+      ]);
       if (result.error) throw result.error;
-      return { state: 'ready', report: result.data };
+      if (activation.error?.code === '42501') throw activation.error;
+      return { state: 'ready', report: result.data, activation: activation.data };
     }
 
     load()
@@ -58,7 +62,7 @@ export default function OperationsPage() {
       {view.state === 'denied' && <p role="alert">운영 지표를 볼 수 있는 계정이 아닙니다.</p>}
       {view.state === 'error' && <p role="alert">운영 지표를 불러오지 못했어요. <button type="button" onClick={reload}>다시 시도</button></p>}
       {view.state === 'verify' && <VerifyOperator factorId={view.factorId} onVerified={reload} />}
-      {view.state === 'ready' && <OperationsReport report={view.report} days={days} onDaysChange={setDays} />}
+      {view.state === 'ready' && <OperationsReport report={view.report} activation={view.activation} days={days} onDaysChange={setDays} />}
     </main>
   );
 }
@@ -120,7 +124,7 @@ function VerifyOperator({ factorId, onVerified }) {
   </section>;
 }
 
-function OperationsReport({ report, days, onDaysChange }) {
+function OperationsReport({ report, activation, days, onDaysChange }) {
   return <>
     <section className="survey-result-card">
       <label className="survey-select-label">집계 기간
@@ -138,6 +142,7 @@ function OperationsReport({ report, days, onDaysChange }) {
       </article>)}
       <article className="results-summary-card"><span>미처리 신고 · 전체 기간</span><strong>{number.format(report.pending_reports)}</strong></article>
     </div>
+    <ActivationReport activation={activation} />
     <section className="survey-result-card">
       <h2>일별 설문과 유효 응답</h2>
       <div className="operations-table">
@@ -151,4 +156,33 @@ function OperationsReport({ report, days, onDaysChange }) {
       </div>
     </section>
   </>;
+}
+
+function ActivationReport({ activation }) {
+  const steps = [
+    ['joined', '가입'],
+    ['confirmed', '이메일 확인'],
+    ['saved', '첫 설문 저장'],
+    ['published', '첫 발행'],
+    ['received', '첫 유효 응답 수신'],
+  ];
+  return <section className="survey-result-card">
+    <h2>가입 후 7일간 제작자 사용 흐름</h2>
+    {!activation ? <p role="status">제작자 사용 흐름을 불러오지 못했어요.</p> :
+      Date.parse(activation.cohort_end) < Date.parse(activation.tracking_started_at) ?
+        <p>수집을 시작한 뒤 7일의 관찰 기간이 지난 계정부터 표시됩니다.</p> :
+        <>
+          <p>가입 시점 기준 {dateTime.format(new Date(activation.cohort_start))} ~ {dateTime.format(new Date(activation.cohort_end))} · 한국 시간</p>
+          <p>가입한 지 7일이 지난 계정을 기준으로 계산합니다. 비율의 분모는 이 기간에 가입한 계정 수입니다.</p>
+          <div className="operations-table">
+            <table>
+              <thead><tr><th scope="col">단계</th><th scope="col">계정 수</th><th scope="col">가입 대비</th></tr></thead>
+              <tbody>{steps.map(([key, label]) => <tr key={key}>
+                <th scope="row">{label}</th><td>{number.format(activation[key])}</td>
+                <td>{activation.joined ? `${(100 * activation[key] / activation.joined).toFixed(1)}%` : '—'}</td>
+              </tr>)}</tbody>
+            </table>
+          </div>
+        </>}
+  </section>;
 }
