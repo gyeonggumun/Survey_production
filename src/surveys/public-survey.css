@@ -26,7 +26,8 @@
 .public-survey-meta > span { color: #c1cbc4; }
 .public-survey-progress { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; margin-top: 18px; padding: 10px 12px; border-radius: 8px; background: #f3f8f4; color: #415c4a; font-size: 12px; }
 .public-survey-progress progress { width: 100%; height: 6px; accent-color: #31764e; }
-.public-question { scroll-margin-top: 5rem; }
+.public-next-required { min-height: 44px; margin-left: auto; }
+.public-question { scroll-margin-top: 8rem; }
 .public-question { min-width: 0; margin: 0; padding: 22px 0; border: 0; border-bottom: 1px solid #edf1ee; }
 .public-question:focus { outline: none; }
 .public-question-error { margin: 8px 0 0; color: #a12d23; font-size: 13px; line-height: 1.5; }
@@ -59,6 +60,7 @@
   .public-survey-card { padding: 22px 16px; border-radius: 14px; }
   .public-survey-brand { margin-bottom: 26px; }
   .public-question { padding: 18px 0; }
+  .public-answer-text { font-size: 16px; }
 }
 @container survey-preview (max-width: 560px) {
   .public-survey-shell { padding: 12px 10px 20px; }
@@ -66,6 +68,7 @@
   .public-survey-card > .public-survey-title { font-size: clamp(24px, 5cqw, 34px); }
   .public-survey-brand { margin-bottom: 26px; }
   .public-question { padding: 18px 0; }
+  .public-answer-text { font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .public-answer-option { transition-duration: .01ms; }

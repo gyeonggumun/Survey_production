@@ -23,12 +23,14 @@ export function SurveyResponseIntro({ title, description, headingRef }) {
   );
 }
 
-export function SurveyResponseProgress({ questionCount, total, completed }) {
+export function SurveyResponseProgress({ questionCount, total, completed, onFindMissing }) {
   return (
     <div className="public-survey-progress">
       <span>전체 질문 {questionCount}개</span>
       <strong role="status">{total ? `필수 ${total}개 중 ${completed}개 완료` : '모두 선택 질문'}</strong>
       {total > 0 && <progress value={completed} max={total} aria-label="필수 질문 완료 수" />}
+      {onFindMissing && <button className="survey-button survey-button-secondary public-next-required"
+        type="button" onClick={onFindMissing}>미응답 필수 질문으로 이동</button>}
     </div>
   );
 }

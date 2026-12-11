@@ -11,8 +11,10 @@ import { SurveyResponseIntro, SurveyResponseProgress, SurveyResponseQuestion } f
 import SurveyReportForm from './SurveyReportForm.jsx';
 import './surveys.css';
 
-async function isCollectionClosed(surveyId) {
-  const { data, error } = await supabase.rpc('is_survey_closed', { p_survey_id: surveyId });
+const submissionTimeoutMs = 25_000;
+
+async function isCollectionClosed(surveyId, signal) {
+  const { data, error } = await supabase.rpc('is_survey_closed', { p_survey_id: surveyId }).abortSignal(signal);
   if (error) throw error;
   return data === true;
 }
@@ -40,7 +42,13 @@ function PublicSurveyForm({ surveyId }) {
   const [storageFailed, setStorageFailed] = useState(false);
   const [showMissing, setShowMissing] = useState(false);
   const formHeading = useRef(null);
+  const receiptHeading = useRef(null);
   const { total, completed, missingIds } = getRequiredProgress(questions, answers);
+  const receiptState = submitted ? 'submitted' : pending ? (submitting ? 'sending' : 'pending') : null;
+
+  useEffect(() => {
+    if (receiptState) receiptHeading.current?.focus();
+  }, [receiptState]);
 
   useEffect(() => {
     // URL이 바뀌거나 화면을 벗어난 뒤 오래된 조회 결과가 반영되지 않게 합니다.
@@ -126,6 +134,16 @@ function PublicSurveyForm({ surveyId }) {
     formHeading.current?.focus();
   };
 
+  const focusFirstMissing = () => {
+    // 포커스가 이동할 때 입력과 연결된 오류 메시지를 읽을 수 있게 합니다.
+    flushSync(() => setShowMissing(true));
+    const [firstMissing] = missingIds;
+    const group = document.getElementById(`public-question-${firstMissing}`);
+    group?.scrollIntoView({ block: 'start' });
+    const control = group?.querySelector('textarea, input') ?? group;
+    control?.focus({ preventScroll: true });
+  };
+
   const submit = async (event) => {
     event.preventDefault();
     if (inFlight.current) return;
@@ -134,12 +152,7 @@ function PublicSurveyForm({ surveyId }) {
 
     // 필수 질문이 비어 있으면 제출 전에 알려주고 해당 질문으로 포커스를 이동합니다.
     if (!pending && missingIds.size) {
-      // 포커스가 이동할 때 보조 기술도 필드에 연결된 오류 문구를 읽을 수 있게 합니다.
-      flushSync(() => setShowMissing(true));
-      const [firstMissing] = missingIds;
-      const group = document.getElementById(`public-question-${firstMissing}`);
-      group?.querySelector('textarea, input')?.focus({ preventScroll: true });
-      group?.scrollIntoView({ block: 'start' });
+      focusFirstMissing();
       return;
     }
 
@@ -150,6 +163,8 @@ function PublicSurveyForm({ surveyId }) {
 
     inFlight.current = true;
     setSubmitting(true);
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), submissionTimeoutMs);
     try {
       const request = pending ?? {
         key: crypto.randomUUID(),
@@ -166,15 +181,19 @@ function PublicSurveyForm({ surveyId }) {
         p_survey_id: surveyId,
         p_answers: request.answers,
         p_submission_key: request.key,
-      });
+      }).abortSignal(controller.signal);
       if (submitError) {
+        if (controller.signal.aborted) {
+          setIssue(submissionIssue());
+          return;
+        }
         if (['22023', '42501'].includes(submitError.code)) {
           storePendingSubmission(surveyId, null);
           setPending(null);
         }
         if (submitError.code === '42501') {
           try {
-            if (await isCollectionClosed(surveyId)) setClosed(true);
+            if (await isCollectionClosed(surveyId, controller.signal)) setClosed(true);
             else { setSurvey(null); setError(linkUnavailable); }
           } catch {
             setIssue({ action: 'reload', message: '응답 수집 상태를 확인할 수 없어요. 연결을 확인하고 질문을 다시 불러와 주세요.' });
@@ -189,10 +208,10 @@ function PublicSurveyForm({ surveyId }) {
       storePendingSubmission(surveyId, null);
       setPending(null);
       setSubmitted(true);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (cause) {
-      setIssue(submissionIssue(cause));
+      setIssue(submissionIssue(controller.signal.aborted ? undefined : cause));
     } finally {
+      window.clearTimeout(timeout);
       inFlight.current = false;
       setSubmitting(false);
     }
@@ -201,10 +220,10 @@ function PublicSurveyForm({ surveyId }) {
   if (submitted) {
     return (
       <main className="public-survey-shell">
-        <section className="public-survey-card public-survey-success" role="status">
+        <section className="public-survey-card public-survey-success">
           <span className="public-success-icon"><CheckCircle2 size={31} /></span>
           <span className="survey-eyebrow">RESPONSE SUBMITTED</span>
-          <h1>응답을 제출했어요</h1>
+          <h1 ref={receiptHeading} tabIndex={-1}>응답을 제출했어요</h1>
           <p>소중한 의견을 보내주셔서 감사합니다.</p>
           <Link className="survey-button survey-button-secondary" to="/">설문 서비스 홈으로</Link>
         </section>
@@ -215,7 +234,7 @@ function PublicSurveyForm({ surveyId }) {
   if (pending) {
     const heading = issue?.action === 'rate-limited' ? '잠시 후 다시 제출해 주세요' : '응답 접수를 확인해 주세요';
     return <main className="public-survey-shell"><section className="public-survey-card">
-      <h1>{submitting ? '응답을 제출하고 있어요' : heading}</h1>
+      <h1 ref={receiptHeading} tabIndex={-1}>{submitting ? '응답을 제출하고 있어요' : heading}</h1>
       <p role="status">{submitting ? '접수 결과를 기다리고 있어요.' : issue?.message || '이 탭에 확인 중인 제출이 있어요. 같은 답변으로 다시 시도하면 한 번만 접수돼요.'}</p>
       {storageFailed && <p>탭을 새로고침하거나 닫으면 제출 정보를 잃을 수 있어요. 이 화면에서 다시 시도해 주세요.</p>}
       {!submitting && <div className="public-retry-actions">
@@ -254,7 +273,8 @@ function PublicSurveyForm({ surveyId }) {
     <main className="public-survey-shell">
       <article className="public-survey-card">
         <SurveyResponseIntro title={survey.title} description={survey.description} headingRef={formHeading} />
-        <SurveyResponseProgress questionCount={questions.length} total={total} completed={completed} />
+        <SurveyResponseProgress questionCount={questions.length} total={total} completed={completed}
+          onFindMissing={missingIds.size ? focusFirstMissing : undefined} />
         <p className="public-survey-meta">{storageFailed ? '이 탭에 답변을 임시 저장할 수 없어요. 제출할 때까지 화면을 열어 두세요.' :
           restored ? '이 탭에서 작성하던 답변을 복원했어요.' : '같은 탭에서 새로고침해도 작성 중인 답변을 이어갈 수 있어요.'}</p>
 
