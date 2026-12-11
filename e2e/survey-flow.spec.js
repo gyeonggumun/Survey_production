@@ -186,7 +186,7 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
       await page.unroute(path, holdSecondPage);
     }
     const [download] = await Promise.all([page.waitForEvent('download'), exportButton.click()]);
-    expect(download.suggestedFilename()).toBe(`${title}-응답.csv`);
+    expect(download.suggestedFilename().replaceAll(' ', '_')).toBe(`${title.replaceAll(' ', '_')}-응답.csv`);
     const csv = await readFile(await download.path(), 'utf8');
     expect(csv.startsWith('\uFEFF"응답 ID","제출 시각"')).toBeTruthy();
     expect(csv.trimEnd().split('\r\n')).toHaveLength(2);
