@@ -7,6 +7,9 @@
 .results-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; margin-bottom: 22px; }
 .results-heading h1 { margin: 0; color: #263e33; font-size: 29px; letter-spacing: -.7px; }
 .results-heading p { margin: 7px 0 0; color: #849289; font-size: 11px; }
+.result-csv-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.result-csv-control > p { margin: 6px 0 0; color: #536c5e; font-size: 12px; }
+.result-csv-control > [role="alert"] { color: #a12d23; }
 .results-survey-picker { display: grid; gap: 6px; min-width: min(300px, 45vw); color: #75857b; font-size: 10px; font-weight: 700; }
 .results-survey-picker select { min-height: 39px; padding: 0 11px; border: 1px solid #e0e9e3; border-radius: 8px; background: white; color: #40564a; font-size: 11px; }
 .results-loading { min-height: 250px; }

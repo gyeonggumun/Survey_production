@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 import { resultPeriodBounds } from './resultPeriod.js';
-import { loadCompatibleResult, loadResultRows, RESULT_FUNCTION_MISSING } from './resultCompatibility.js';
+import { loadCompatibleResult, RESULT_FUNCTION_MISSING } from './resultCompatibility.js';
+import { readResultExportPages } from './resultExportPages.js';
 
 export { TEXT_ANSWERS_PER_PAGE } from './resultCompatibility.js';
 
@@ -40,24 +41,11 @@ export function useResultRpc(name, args) {
 export async function loadResultExport(scope, signal, questionIds) {
   const responses = [];
   const answers = [];
-  let cursor = null;
-  while (true) {
-    signal.throwIfAborted();
-    const { data, error } = await supabase.rpc('get_survey_export_rows', {
-      ...scope,
-      p_after_time: cursor?.submitted_at ?? null,
-      p_after_id: cursor?.id ?? null,
-      p_question_ids: questionIds ?? null,
-    }).abortSignal(signal);
-    if (error?.code === RESULT_FUNCTION_MISSING) return loadResultRows(supabase, scope, signal, questionIds);
-    if (error) throw error;
-    if (!data.length) return { responses, answers };
-    for (const row of data) {
-      responses.push({ id: row.id, submitted_at: row.submitted_at });
-      answers.push(...row.answers);
-    }
-    cursor = data.at(-1);
+  for await (const page of readResultExportPages(supabase, scope, signal, questionIds)) {
+    for (const response of page.responses) responses.push(response);
+    for (const answer of page.answers) answers.push(answer);
   }
+  return { responses, answers };
 }
 
 export function summarizeCounts(question, stats) {

@@ -19,7 +19,8 @@ import { summarizeQuestion } from './resultAnalytics.js';
 import { presetPeriod, readResultPeriod, resultPeriodBounds, writeResultPeriod } from './resultPeriod.js';
 import { loadAnswersForResponses } from './resultPagination.js';
 import { downloadResponsesCsv } from './resultExport.js';
-import { loadResultExport, resultScope, summarizeCounts, useResultRpc } from './resultQueries.js';
+import { readResultExportPages } from './resultExportPages.js';
+import { resultScope, summarizeCounts, useResultRpc } from './resultQueries.js';
 import { createSurveyCopyPayload } from './surveyCopy.js';
 import SurveyShareLink from './SurveyShareLink.jsx';
 import SurveyLivePreview from './SurveyLivePreview.jsx';
@@ -618,10 +619,8 @@ function ResultsReport({ survey, questions, analysisSettings }) {
   const recent = report?.recent ?? [];
   const dateTime = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' });
 
-  async function downloadResponses(signal) {
-    const { responses, answers } = await loadResultExport(scope, signal);
-    signal.throwIfAborted();
-    downloadResponsesCsv(survey.title, questions, responses, answers);
+  function downloadResponses(signal, onProgress) {
+    return downloadResponsesCsv(survey.title, questions, readResultExportPages(supabase, scope, signal), signal, onProgress);
   }
 
   return (
