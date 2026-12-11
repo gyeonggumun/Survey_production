@@ -11,7 +11,11 @@ export default defineConfig({
   timeout: 60_000,
   expect: { timeout: 12_000 },
   workers: 1,
-  use: { ...devices['Desktop Chrome'], baseURL },
+  use: { baseURL },
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    { name: 'webkit', testMatch: '**/survey-flow.spec.js', use: { ...devices['Desktop Safari'] } },
+  ],
   webServer: {
     command: 'npm run build && npm run preview -- --host 127.0.0.1 --port 4179 --strictPort',
     url: baseURL,

@@ -68,7 +68,7 @@ jobs:
         run: |
           docker exec -i supabase_db_moa-survey-e2e psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/checks/operations_dashboard.sql
           docker exec -i supabase_db_moa-survey-e2e psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/checks/creator_activation.sql
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:e2e
       - name: 별도 데이터베이스에서 백업 복원 검증
         run: bash scripts/check-backup-restore.sh
