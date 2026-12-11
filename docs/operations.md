@@ -30,6 +30,12 @@
 
 이 브라우저 검증은 PR과 수동 실행에서도 사용할 수 있습니다. 로컬에서 실행하려면 Docker에서 `supabase start`를 실행하고 `npx playwright install chromium webkit`으로 브라우저를 설치합니다. `VITE_SUPABASE_URL=http://127.0.0.1:55321`과 로컬 Supabase의 공개 키를 `VITE_SUPABASE_ANON_KEY`로 지정한 뒤 `npm run test:e2e`를 실행합니다. 공개 설문 흐름은 Chromium과 WebKit의 휴대폰 크기에서 검증합니다. 테스트 계정과 응답은 로컬 DB에 생성되고 인증 메일은 로컬 Mailpit `http://127.0.0.1:55324`에 수신됩니다.
 
+### 동시 응답 점검
+
+- `npx playwright test concurrent-submissions.spec.js --project=chromium`으로 격리 DB의 동시 제출 검증을 실행합니다. 서로 다른 응답 24건, 한도가 5건인 설문의 동시 요청 12건, 같은 제출 키의 동시 요청 8건에서 접수 ID와 저장된 답변을 비교합니다.
+- 실행 로그에서 사례별 API 성공 건수·요청 시간 p95·전체 소요 시간을 확인합니다. 같은 제출 키의 재시도가 성공해도 저장 건수는 접수 ID 기준으로 한 번만 셉니다. 소요 시간은 실행 환경별 관측값이며 운영 환경의 성능은 별도 기준으로 측정합니다.
+- CI의 SQL 점검에서는 최근 1분 내 유효 여부와 관계없이 저장된 응답 60건에 도달하면 새 접수가 제한되고, 이전 접수 확인은 계속되는지 검증합니다.
+
 ## 운영 가입 확인과 비밀번호 재설정
 
 1. Supabase의 이메일 가입과 이메일 확인을 켠 상태에서, 확인된 발신 주소를 사용하는 메일 발송 서비스의 SMTP 호스트·포트·사용자·비밀번호를 **Auth → Emails → SMTP Settings**에 입력합니다. SMTP 자격 증명은 Supabase에만 보관합니다. 기본 SMTP는 Supabase 팀 외부 주소에 운영 인증 메일을 보낼 수 없습니다.
