@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { createClient } from '@supabase/supabase-js';
 import { expect, test } from '@playwright/test';
 import { readLocalAuthLink } from './local-auth-mail.js';
@@ -163,6 +164,33 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
     const question = page.getByRole('article').filter({ has: page.getByRole('heading', { name: prompt }) });
     await expect(question.getByText('100%', { exact: false })).toBeVisible();
     await expect(page.getByText('평균 5.0 / 5점', { exact: true })).toBeVisible();
+  });
+
+  await test.step('CSV 준비를 취소한 뒤 실제 파일을 다시 내려받는다', async () => {
+    const path = '**/rest/v1/rpc/get_survey_export_rows';
+    let release;
+    const paused = new Promise(resolve => { release = resolve; });
+    const holdSecondPage = async route => {
+      if (route.request().postDataJSON().p_after_id) await paused;
+      await route.continue().catch(() => {});
+    };
+    await page.route(path, holdSecondPage);
+    const exportButton = page.getByRole('button', { name: '응답 CSV 내려받기', exact: true });
+    try {
+      await exportButton.click();
+      await expect(page.getByRole('status').filter({ hasText: 'CSV 준비 중 · 1건 처리' })).toBeVisible();
+      await page.getByRole('button', { name: '준비 취소', exact: true }).click();
+      await expect(page.getByRole('status').filter({ hasText: 'CSV 준비를 취소했어요.' })).toBeVisible();
+    } finally {
+      release();
+      await page.unroute(path, holdSecondPage);
+    }
+    const [download] = await Promise.all([page.waitForEvent('download'), exportButton.click()]);
+    expect(download.suggestedFilename()).toBe(`${title}-응답.csv`);
+    const csv = await readFile(await download.path(), 'utf8');
+    expect(csv.startsWith('\uFEFF"응답 ID","제출 시각"')).toBeTruthy();
+    expect(csv.trimEnd().split('\r\n')).toHaveLength(2);
+    expect(csv).toContain('"재방문"');
   });
 
   await test.step('다른 기기에서 같은 계정으로 저장된 비교 설정을 연다', async () => {
