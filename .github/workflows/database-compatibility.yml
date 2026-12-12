@@ -1,0 +1,70 @@
+name: 이전 앱과 새 DB 호환성
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/**'
+      - '.github/workflows/database-compatibility.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/**'
+      - '.github/workflows/database-compatibility.yml'
+  workflow_dispatch:
+    inputs:
+      baseline_sha:
+        description: '이전 운영 배포의 전체 Git 커밋 SHA'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  previous-app:
+    name: 이전 앱에서 새 스키마로 설문 발행·응답·결과 확인
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: 이전 앱의 커밋 확인
+        id: baseline
+        env:
+          BASELINE_SHA: ${{ inputs.baseline_sha || github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ ! "$BASELINE_SHA" =~ ^[0-9a-f]{40}$ || "$BASELINE_SHA" == '0000000000000000000000000000000000000000' ]]; then
+            echo '이전 앱의 전체 Git 커밋 SHA가 필요합니다.' >&2
+            exit 1
+          fi
+          printf 'sha=%s\n' "$BASELINE_SHA" >> "$GITHUB_OUTPUT"
+          printf '이전 앱: %s\n새 스키마: %s\n' "$BASELINE_SHA" "$(git rev-parse HEAD)"
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ steps.baseline.outputs.sha }}
+          path: previous-app
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: previous-app/package-lock.json
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: '3.4.0'
+      - name: 현재 커밋의 마이그레이션으로 격리 DB 시작
+        run: |
+          supabase start -x realtime,storage-api,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+          key="$(supabase status -o json | jq -er '.ANON_KEY // .PUBLISHABLE_KEY')"
+          {
+            printf '%s\n' 'VITE_SUPABASE_URL=http://127.0.0.1:55321'
+            printf 'VITE_SUPABASE_ANON_KEY=%s\n' "$key"
+          } >> "$GITHUB_ENV"
+      - name: 이전 앱의 브라우저로 동일한 DB 검증
+        working-directory: previous-app
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium webkit
+          npm run test:e2e -- survey-flow.spec.js
