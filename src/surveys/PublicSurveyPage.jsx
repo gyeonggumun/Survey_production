@@ -241,6 +241,7 @@ function PublicSurveyForm({ surveyId }) {
         <button className="survey-button survey-button-primary" type="button" onClick={submit}>같은 답변으로 다시 제출</button>
         {issue?.action === 'rate-limited' && survey &&
           <button className="survey-button survey-button-secondary" type="button" onClick={editRejectedAnswers}>답변 수정하기</button>}
+        <a href="/help#submission" target="_blank" rel="noopener" className="survey-button survey-button-secondary">응답 도움말 (새 탭)</a>
       </div>}
     </section></main>;
   }
@@ -295,7 +296,7 @@ function PublicSurveyForm({ surveyId }) {
         </form>
       </article>
       <SurveyReportForm surveyId={surveyId} />
-      <p className="public-survey-footer">모아 설문 <span>·</span> 더 나은 질문을 위한 작은 시작</p>
+      <p className="public-survey-footer">모아 설문 <span>·</span> <a href="/help#submission" target="_blank" rel="noopener">응답 도움말 (새 탭)</a></p>
     </main>
   );
 }

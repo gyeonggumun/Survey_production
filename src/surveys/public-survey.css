@@ -55,6 +55,7 @@
 .public-survey-unavailable > p { max-width: 430px; overflow-wrap: anywhere; }
 .public-survey-footer { margin: 18px auto 0; color: #9aa69e; font-size: 9px; text-align: center; }
 .public-survey-footer > span { padding: 0 4px; color: #c0cbc4; }
+.public-survey-footer a { display: inline-flex; align-items: center; min-height: 44px; color: #24654e; font-size: 12px; text-decoration: underline; }
 @media (max-width: 560px) {
   .public-survey-shell { padding: 12px 10px 20px; }
   .public-survey-card { padding: 22px 16px; border-radius: 14px; }

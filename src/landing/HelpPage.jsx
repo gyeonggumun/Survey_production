@@ -1,0 +1,70 @@
+import { useEffect } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { useAuth } from '../auth/AuthContext.jsx';
+import './welcome.css';
+
+const topics = [
+  ['account', '계정과 로그인'],
+  ['submission', '응답 제출'],
+  ['response-data', '응답 확인·삭제'],
+  ['reporting', '설문 신고'],
+  ['creator', '설문 작성·결과'],
+];
+
+export default function HelpPage() {
+  const { hash } = useLocation();
+  const { user } = useAuth();
+
+  useEffect(() => {
+    const topic = topics.find(([id]) => `#${id}` === hash);
+    const heading = document.getElementById(topic?.[0] ?? 'help-title');
+    heading?.focus({ preventScroll: true });
+    if (topic) heading?.scrollIntoView({ block: 'start' });
+    else window.scrollTo(0, 0);
+  }, [hash]);
+
+  return (
+    <main className="public-survey-shell">
+      <article className="public-survey-card response-data-page help-page">
+        <Link to="/">모아 설문 홈</Link>
+        <h1 id="help-title" tabIndex={-1}>모아 설문 도움말</h1>
+        <nav className="help-topics" aria-label="도움말 항목">
+          {topics.map(([id, label]) => <Link key={id} to={`/help#${id}`}>{label}</Link>)}
+        </nav>
+
+        <section aria-labelledby="account">
+          <h2 id="account" tabIndex={-1}>계정과 로그인</h2>
+          <p>가입 확인 메일이 보이지 않으면 가입에 사용한 주소와 스팸함을 확인하세요. 비밀번호를 잊었다면 재설정 메일을 요청할 수 있어요.</p>
+          <div className="help-links">
+            {!user && <Link to="/auth?mode=resend">가입 확인 메일 다시 받기</Link>}
+            <Link to="/auth?mode=forgot">비밀번호 재설정 요청</Link>
+          </div>
+        </section>
+
+        <section aria-labelledby="submission">
+          <h2 id="submission" tabIndex={-1}>응답 제출</h2>
+          <p>접수 결과를 확인할 수 없다고 표시되면 작성 중인 탭에서 ‘같은 답변으로 다시 제출’을 누르세요. 이미 접수됐다면 기존 접수를 확인할 수 있어요.</p>
+          <p>설문이 마감됐거나 링크를 열 수 없으면 설문을 보낸 사람에게 현재 링크를 요청하세요. 다른 설문이나 로그인 화면도 열리지 않으면 서비스 상태를 확인해 보세요.</p>
+          <Link to="/status">서비스 상태 확인</Link>
+        </section>
+
+        <section aria-labelledby="response-data">
+          <h2 id="response-data" tabIndex={-1}>응답 확인·삭제</h2>
+          <p>설문 설명에 있는 문의처나 링크를 받은 경로로 작성자에게 문의하세요. 설문 주소와 대략적인 제출 시각을 알려주면 작성자가 대상 응답을 확인하는 데 도움이 됩니다.</p>
+          <Link to="/response-data">응답 데이터 안내</Link>
+        </section>
+
+        <section aria-labelledby="reporting">
+          <h2 id="reporting" tabIndex={-1}>설문 신고</h2>
+          <p>스팸, 피싱 또는 과도한 개인정보 수집이 의심되면 공개 설문 하단의 ‘이 설문 신고하기’에서 사유를 선택해 접수하세요.</p>
+        </section>
+
+        <section aria-labelledby="creator">
+          <h2 id="creator" tabIndex={-1}>설문 작성·결과</h2>
+          <p>편집 화면의 미리보기에서 휴대폰 크기로 확인한 뒤 발행하세요. 발행 후에는 편집 화면에서 응답 링크를 복사하고, 응답 분석에서 기간을 설정하거나 CSV를 내려받을 수 있어요.</p>
+          <div className="help-links"><Link to="/surveys">내 설문 열기</Link><Link to="/results">응답 분석 열기</Link></div>
+        </section>
+      </article>
+    </main>
+  );
+}

@@ -123,6 +123,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .help-card-icon { display: grid; width: 30px; height: 30px; place-items: center; margin-bottom: 11px; border: 1px solid #e2f0e7; border-radius: 9px; background: #fff; color: #3d9276; }
 .sidebar-help-card > strong { display: block; color: #314b40; font-size: 12px; font-weight: 700; }
 .sidebar-help-card p { margin: 6px 0 11px; color: #83918a; font-size: 10px; line-height: 1.65; }
+.sidebar-help-links { display: flex; flex-wrap: wrap; gap: 6px 12px; }
 .help-card-link { display: inline-flex; align-items: center; gap: 5px; color: #38866b; font-size: 10px; font-weight: 700; }
 .help-card-link:hover, .text-link:hover { color: #0b644f; }
 .sidebar-account { display: flex; align-items: center; gap: 10px; margin-top: 15px; padding: 12px 5px 2px; border-top: 1px solid #eef1ef; }

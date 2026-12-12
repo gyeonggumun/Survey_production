@@ -7,6 +7,7 @@ import AuthPage from './AuthPage.jsx';
 import OperationsPage from './OperationsPage.jsx';
 import { DemoPage, ResponseDataPage, WelcomePage } from '../landing/WelcomePages.jsx';
 import ServiceStatusPage from '../landing/ServiceStatusPage.jsx';
+import HelpPage from '../landing/HelpPage.jsx';
 
 function SessionLoadingScreen() {
   return (
@@ -34,6 +35,7 @@ export default function AuthGate() {
   if (location.pathname === '/demo') return <DemoPage />;
   if (location.pathname === '/response-data') return <ResponseDataPage />;
   if (location.pathname === '/status' || location.pathname === '/status/') return <ServiceStatusPage />;
+  if (location.pathname === '/help' || location.pathname === '/help/') return <HelpPage />;
 
   if (isLoading) return <SessionLoadingScreen />;
 

@@ -68,7 +68,7 @@ function App() {
           {navigation.map(({ to, label, icon: Icon, end }) => <NavLink key={to} to={to} end={end} className={({ isActive }) => `nav-link${isActive ? ' nav-link-active' : ''}`}><Icon size={19} strokeWidth={1.8} aria-hidden="true" /><span>{label}</span></NavLink>)}
         </nav>
         <div className="sidebar-spacer" />
-        <div className="sidebar-help-card"><div className="help-card-icon"><LifeBuoy size={17} aria-hidden="true" /></div><strong>응답을 확인하세요</strong><p>발행한 설문의 응답을 질문별로 확인할 수 있어요.</p><Link to="/results" className="help-card-link">응답 분석 보기 <ArrowRight size={14} aria-hidden="true" /></Link></div>
+        <div className="sidebar-help-card"><div className="help-card-icon"><LifeBuoy size={17} aria-hidden="true" /></div><strong>응답을 확인하세요</strong><p>발행한 설문의 응답을 질문별로 확인할 수 있어요.</p><div className="sidebar-help-links"><Link to="/results" className="help-card-link">응답 분석 보기 <ArrowRight size={14} aria-hidden="true" /></Link><Link to="/help#creator" className="help-card-link">작성자 도움말 <ArrowRight size={14} aria-hidden="true" /></Link></div></div>
         <div className="sidebar-account"><div className="account-avatar" aria-hidden="true">{accountInitial}</div><div className="account-copy"><strong title={accountEmail}>{accountName}</strong><span className={signOutError ? 'account-signout-error' : ''} role={signOutError ? 'status' : undefined} aria-live={signOutError ? 'polite' : undefined}>{signOutError || '로그인됨'}</span></div><button className="icon-button account-logout" type="button" aria-label="로그아웃" title="로그아웃" disabled={isSigningOut} onClick={handleSignOut}><LogOut size={16} aria-hidden="true" /></button></div>
       </aside>
 

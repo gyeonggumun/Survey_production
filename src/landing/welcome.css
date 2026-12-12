@@ -47,6 +47,11 @@
 .welcome-step-grid p { margin: 0; color: #718579; font-size: 13px; line-height: 1.75; }
 .welcome-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; padding: 24px 0 34px; border-top: 1px solid #e0ebe3; color: #819488; font-size: 12px; }
 .welcome-footer a { display: inline-flex; align-items: center; gap: 4px; color: #246d54; font-weight: 700; }
+.help-topics, .help-links { display: flex; flex-wrap: wrap; gap: 0 16px; }
+.help-topics { margin: 12px 0 4px; }
+.help-page section { padding: 16px 0; border-top: 1px solid #e5ede7; }
+.help-page section h2 { margin-top: 0; scroll-margin-top: 14px; }
+.help-page :is(nav, section) a { display: inline-flex; align-items: center; min-height: 44px; }
 .service-status-summary { margin: 20px 0 16px; padding: 14px 16px; border: 1px solid #dbe7df; border-radius: 12px; background: #f5f8f6; }
 .response-data-page .service-status-summary h2, .response-data-page .service-status-summary p { margin: 0; }
 .response-data-page .service-status-summary p { margin-top: 7px; }

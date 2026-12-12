@@ -364,6 +364,7 @@ export default function AuthPage() {
             {mode === 'login' && <button className="auth-text-button" type="button" onClick={() => chooseMode('resend')}>가입 확인 메일 다시 받기</button>}
             {emailOnly && <button className="auth-text-button" type="button" onClick={() => chooseMode('login')}>로그인으로 돌아가기</button>}
             {resetUnavailable && <Link className="auth-text-button" to="/auth?mode=forgot">새 재설정 링크 요청</Link>}
+            <Link className="auth-text-button" to="/help#account">계정 도움말</Link>
 
             <div className="auth-card-footer">
               <ShieldCheck size={15} aria-hidden="true" />
