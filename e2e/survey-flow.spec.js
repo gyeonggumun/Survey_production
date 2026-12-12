@@ -130,6 +130,9 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
       await expect.poll(() => attempts.length).toBe(1);
       await respondent.clock.fastForward(26_000);
       await expect(respondent.getByRole('status').filter({ hasText: '접수 여부를 확인할 수 없어요' })).toBeVisible();
+      const help = respondent.getByRole('link', { name: '응답 도움말 (새 탭)' });
+      await expect(help).toHaveAttribute('href', '/help#submission');
+      await expect(help).toHaveAttribute('target', '_blank');
       releaseFirstRequest();
       await expect(edit).toHaveCount(0);
       await retry.click();
