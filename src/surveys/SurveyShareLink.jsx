@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Check, Copy, ExternalLink } from 'lucide-react';
+import { isProductionDeployment } from '../lib/supabase.js';
 import './share.css';
 
 export default function SurveyShareLink({ surveyId, closed = false }) {
   const [copied, setCopied] = useState(false);
-  const publicOrigin = window.location.hostname.endsWith('.vercel.app')
+  const publicOrigin = isProductionDeployment && window.location.hostname.endsWith('.vercel.app')
     ? 'https://survey-production.vercel.app'
     : window.location.origin;
   const publicUrl = `${publicOrigin}/s/${surveyId}`;

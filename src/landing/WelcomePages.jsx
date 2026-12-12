@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowLeft, ArrowRight, BarChart3, Check, ClipboardList, Link2, RotateCcw } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { isProductionDeployment } from '../lib/supabase.js';
 import './welcome.css';
 
 const choices = [
@@ -141,7 +142,7 @@ export function DemoPage() {
             </div>}
           </section>
         </div>
-        <div className="demo-next"><div><strong>실제 공개 설문도 체험해 보세요.</strong><p>실제 설문의 응답은 저장됩니다. 계정을 만들면 내 설문을 직접 발행할 수 있어요.</p></div><div className="demo-next-actions"><a className="welcome-button welcome-button-secondary" href={publicDemoUrl}>실제 설문 응답하기 <ArrowRight size={16} aria-hidden="true" /></a><Link className="welcome-button welcome-button-secondary" to="/auth?mode=signup">내 설문 만들기 <ArrowRight size={16} aria-hidden="true" /></Link></div></div>
+        <div className="demo-next"><div><strong>내 설문을 만들어 보세요.</strong><p>계정을 만들면 설문을 직접 발행할 수 있어요.</p></div><div className="demo-next-actions">{isProductionDeployment && <a className="welcome-button welcome-button-secondary" href={publicDemoUrl}>실제 설문 응답하기 <ArrowRight size={16} aria-hidden="true" /></a>}<Link className="welcome-button welcome-button-secondary" to="/auth?mode=signup">내 설문 만들기 <ArrowRight size={16} aria-hidden="true" /></Link></div></div>
       </div>
     </main>
   );

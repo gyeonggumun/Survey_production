@@ -1,11 +1,12 @@
 import { createClient } from '@supabase/supabase-js';
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.trim();
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim();
+const { target, url, key } = __SUPABASE_CONFIG__;
 
-export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
+export const isSupabaseConfigured = Boolean(url && key);
+export const isProductionDeployment = target === 'production';
+export const isPreviewDeployment = target === 'preview';
 
 // 연결 정보가 없을 때도 UI 미리보기는 실행할 수 있도록 클라이언트 생성을 미룹니다.
 export const supabase = isSupabaseConfigured
-  ? createClient(supabaseUrl, supabaseAnonKey)
+  ? createClient(url, key)
   : null;

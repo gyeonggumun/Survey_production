@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from './AuthContext.jsx';
+import { isPreviewDeployment } from '../lib/supabase.js';
 import './AuthPage.css';
 
 const authModes = {
@@ -254,7 +255,8 @@ export default function AuthPage() {
             {!isConfigured && (
               <div className="auth-feedback auth-feedback-setup" role="alert">
                 <CircleAlert size={17} aria-hidden="true" />
-                <span>Supabase 연결 설정이 필요합니다. 프로젝트 루트의 <code>env.example</code>을 <code>.env</code>로 복사하고 URL과 공개 키를 입력한 뒤 개발 서버를 다시 시작해 주세요.</span>
+                {isPreviewDeployment ? <span>미리보기용 테스트 DB를 연결하면 로그인할 수 있어요. <Link to="/demo">계정 없이 체험하기</Link></span> :
+                  <span>로컬 테스트 DB의 URL과 공개 키를 <code>.env</code>에 설정한 뒤 개발 서버를 다시 시작해 주세요.</span>}
               </div>
             )}
 
