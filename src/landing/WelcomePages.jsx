@@ -54,7 +54,7 @@ export function WelcomePage() {
             <article><span className="welcome-step-icon"><BarChart3 size={21} aria-hidden="true" /></span><span className="welcome-step-number">03</span><h3>결과 살펴보기</h3><p>내 계정에서 응답 수와 질문별 결과를 확인해요.</p></article>
           </div>
         </section>
-        <footer className="welcome-footer"><span>© 모아 설문</span><Link to="/response-data">응답 데이터 안내</Link><Link to="/demo">체험 시작하기 <ArrowRight size={14} aria-hidden="true" /></Link></footer>
+        <footer className="welcome-footer"><span>© 모아 설문</span><Link to="/response-data">응답 데이터 안내</Link><Link to="/status">서비스 상태</Link><Link to="/demo">체험 시작하기 <ArrowRight size={14} aria-hidden="true" /></Link></footer>
       </div>
     </main>
   );

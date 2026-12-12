@@ -263,7 +263,10 @@ function PublicSurveyForm({ surveyId }) {
           <span className="survey-eyebrow">SURVEY UNAVAILABLE</span>
           <h1>설문을 열 수 없어요</h1>
           <p>{error}</p>
-          {error !== linkUnavailable && <button type="button" className="survey-button survey-button-secondary" onClick={reloadSurvey}>다시 불러오기</button>}
+          {error !== linkUnavailable && <div className="public-retry-actions">
+            <button type="button" className="survey-button survey-button-secondary" onClick={reloadSurvey}>다시 불러오기</button>
+            <Link to="/status" className="survey-button survey-button-secondary">서비스 상태 확인</Link>
+          </div>}
         </section>
       </main>
     );

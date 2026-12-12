@@ -47,6 +47,12 @@
 .welcome-step-grid p { margin: 0; color: #718579; font-size: 13px; line-height: 1.75; }
 .welcome-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; padding: 24px 0 34px; border-top: 1px solid #e0ebe3; color: #819488; font-size: 12px; }
 .welcome-footer a { display: inline-flex; align-items: center; gap: 4px; color: #246d54; font-weight: 700; }
+.service-status-summary { margin: 20px 0 16px; padding: 14px 16px; border: 1px solid #dbe7df; border-radius: 12px; background: #f5f8f6; }
+.response-data-page .service-status-summary h2, .response-data-page .service-status-summary p { margin: 0; }
+.response-data-page .service-status-summary p { margin-top: 7px; }
+.service-status-passed { border-color: #cce5d6; background: #eff8f1; }
+.service-status-failed { border-color: #ecd2c9; background: #fff4ef; }
+.service-status-stale, .service-status-unavailable { border-color: #ecdec1; background: #fff9eb; }
 
 .demo-layout { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: center; gap: 64px; min-height: 650px; padding: 38px 0 60px; }
 .demo-back { display: flex; width: fit-content; align-items: center; gap: 6px; margin-bottom: 60px; color: #748a7a; font-size: 13px; font-weight: 700; }
