@@ -130,14 +130,18 @@ Vite가 표시하는 로컬 주소를 브라우저에서 여세요. 프로덕션
 
 ## 배포 환경 변수
 
-Supabase Project URL과 공개 anon/publishable 키를 로컬 `.env` 및 Vercel 프로젝트의 Production/Preview 환경 변수에 각각 설정하세요.
+| 환경 | 연결 대상 |
+|---|---|
+| 로컬 개발 | `supabase start` 이후 `supabase status`에 표시되는 로컬 URL과 공개 키를 `.env`에 입력합니다. |
+| Vercel Preview | Preview 범위에 별도 테스트 Supabase의 URL과 공개 키를 입력합니다. 테스트 DB가 연결되기 전에는 `/demo`에서 계정 없이 체험할 수 있습니다. |
+| Vercel Production | Production 범위에 지정된 운영 Supabase의 URL과 공개 키를 입력합니다. 운영 프로젝트가 일치하지 않으면 빌드를 중단합니다. |
 
 ```env
 VITE_SUPABASE_URL=your-supabase-url
 VITE_SUPABASE_ANON_KEY=your-supabase-anon-key
 ```
 
-브라우저용 공개 키만 사용합니다. **Service Role Key는 `VITE_` 변수나 프런트엔드 코드에 절대 넣지 마세요.** 실제 키를 넣은 `.env`는 커밋하지 않습니다. `env.example`은 값이 비어 있는 템플릿입니다.
+브라우저용 공개 키만 사용합니다. 실제 키를 넣는 `.env`는 Git에서 제외합니다. `env.example`은 로컬 URL과 공개 키 입력란이 있는 템플릿입니다. [Supabase 로컬 개발](https://supabase.com/docs/guides/local-development)
 
 ## Supabase 데이터베이스 설치
 
@@ -192,9 +196,9 @@ DB 변경의 기준은 `supabase/migrations/`입니다. 마이그레이션은 �
 
 ## Vercel 배포
 
-GitHub 저장소의 배포 브랜치를 Vercel 프로젝트에 연결합니다. 프레임워크는 Vite, 빌드 명령은 `npm run build`, 출력 디렉터리는 `dist`입니다. Production/Preview에 위 두 `VITE_SUPABASE_*` 환경 변수를 설정한 후 배포합니다. `vercel.json`은 브라우저 새로고침 시 SPA 경로를 `index.html`로 재작성합니다.
+GitHub 저장소의 배포 브랜치를 Vercel 프로젝트에 연결합니다. 프레임워크는 Vite, 빌드 명령은 `npm run build -- --mode vercel`, 출력 디렉터리는 `dist`입니다. Vercel에서 시스템 환경 변수를 자동 노출하도록 설정한 뒤 각 환경의 `VITE_SUPABASE_*` 값을 입력합니다. `vercel.json`은 브라우저 새로고침 시 SPA 경로를 `index.html`로 재작성합니다. [Vercel 시스템 환경 변수](https://vercel.com/docs/environment-variables/system-environment-variables)
 
-현재 `gyeonggumun/Survey_production`의 `main` 푸시는 Vercel `survey-production`에 자동 배포됩니다. `npm run build`가 18개 단위 테스트를 먼저 실행하므로 실패하면 Vercel 빌드도 중단됩니다. GitHub Actions도 PR과 `main` 푸시에서 같은 빌드를 검사합니다. **DB migration은 Vercel이 자동 실행하지 않습니다.** DB 변경은 먼저 `db push --dry-run` 결과에서 적용 대상을 확인한 다음 직접 적용하세요. 프로젝트 ref가 본인 DB와 일치하는지 반드시 점검하고, 키와 DB 비밀번호는 저장소에 커밋하지 않습니다.
+현재 `gyeonggumun/Survey_production`의 `main` 푸시는 Vercel `survey-production`에 자동 배포됩니다. `npm run build`는 단위 테스트를 먼저 실행하며 GitHub Actions도 PR과 `main` 푸시에서 빌드를 검사합니다. DB 마이그레이션은 별도 적용합니다. 먼저 `db push --dry-run`으로 대상 프로젝트 ref와 적용 목록을 확인합니다.
 
 ## 현재 구현 내용
 

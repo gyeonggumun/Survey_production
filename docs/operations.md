@@ -28,6 +28,8 @@
 2. `supabase db push --dry-run`으로 적용 목록을 확인한 다음, 필요할 때 실제 마이그레이션을 적용합니다. 앱과 DB가 함께 바뀌면 구버전·신버전 앱 모두에서 작동하는 순서로 나누어 배포합니다.
 3. `main` 푸시 후 Vercel 배포가 `Ready`인지 확인합니다. 운영 배포 성공 이벤트가 오면 GitHub Actions의 **설문 발행부터 응답 분석까지** 작업이 실행됩니다. Vercel 접속을 확인하고, 배포한 커밋의 빌드를 격리된 Supabase에서 로그인 → 설문 생성·발행 → 비로그인 응답 → 작성자 결과 확인까지 검사합니다.
 
+운영 프로젝트를 이전할 때는 `scripts/supabase-build-config.mjs`의 운영 호스트와 Production 환경 변수, 운영 점검 스크립트의 대상 주소를 함께 갱신합니다. Preview에 테스트 프로젝트를 연결할 때는 운영과 같은 마이그레이션을 적용하고 테스트용 Auth 주소와 이동 URL을 설정합니다. 이 보호는 변경 이후 빌드에 적용되므로 이전 Preview 배포의 접근 상태도 Vercel에서 확인합니다.
+
 이 브라우저 검증은 PR과 수동 실행에서도 사용할 수 있습니다. 로컬에서 실행하려면 Docker에서 `supabase start`를 실행하고 `npx playwright install chromium webkit`으로 브라우저를 설치합니다. `VITE_SUPABASE_URL=http://127.0.0.1:55321`과 로컬 Supabase의 공개 키를 `VITE_SUPABASE_ANON_KEY`로 지정한 뒤 `npm run test:e2e`를 실행합니다. 공개 설문 흐름은 Chromium과 WebKit의 휴대폰 크기에서 검증합니다. 테스트 계정과 응답은 로컬 DB에 생성되고 인증 메일은 로컬 Mailpit `http://127.0.0.1:55324`에 수신됩니다.
 
 ### 동시 응답 점검
