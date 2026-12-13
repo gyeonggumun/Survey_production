@@ -124,6 +124,7 @@ test('운영자가 2단계 인증 후 신고를 처리하고 응답자는 기존
     });
 
     const guest = await browser.newContext();
+    const owner = await page.context().newPage();
     try {
       const respondent = await guest.newPage();
       const answer = respondent.getByRole('textbox', { name: '의견', exact: true });
@@ -132,8 +133,13 @@ test('운영자가 2단계 인증 후 신고를 처리하고 응답자는 기존
       const recheck = respondent.getByRole('button', { name: '응답 상태 다시 확인' });
       const submit = respondent.getByRole('button', { name: '응답 제출하기' });
       const draft = '수집이 다시 열리면 제출할 의견입니다.';
+      const ownerRow = owner.getByRole('article').filter({ has: owner.getByRole('link', { name: newestTitle, exact: true }) });
+      const ownerFilter = owner.getByRole('group', { name: '설문 상태 필터' });
+      const refreshOwnerList = owner.getByRole('button', { name: '목록 새로고침' });
+      await owner.goto('/surveys');
+      await expect(ownerRow.getByText('수집 중', { exact: true })).toBeVisible();
 
-      await test.step('차단 중에는 비로그인 응답 화면에서 설문 내용이 숨겨진다', async () => {
+      await test.step('신고 차단이 공개 응답 화면과 작성자 설문 목록에 반영된다', async () => {
         await queue.getByLabel('신고 상태').selectOption('pending');
         const link = newest.getByRole('link', { name: '공개 설문 열기 (새 탭)' });
         await respondent.goto(await link.getAttribute('href'));
@@ -150,6 +156,13 @@ test('운영자가 2단계 인증 후 신고를 처리하고 응답자는 기존
         await expect(submit).toHaveCount(0);
         await recheck.click();
         await expect(unavailable).toBeFocused();
+
+        await refreshOwnerList.click();
+        await expect(ownerRow.getByText('공개 응답 제한', { exact: true })).toBeVisible();
+        await ownerFilter.getByRole('button', { name: '발행됨', exact: true }).click();
+        await expect(ownerRow).toHaveCount(0);
+        await ownerFilter.getByRole('button', { name: '수집 마감', exact: true }).click();
+        await expect(ownerRow.getByText('공개 응답 제한', { exact: true })).toBeVisible();
       });
 
       await test.step('차단 해제 후 기존 링크에서 답변을 복원해 제출한다', async () => {
@@ -165,9 +178,13 @@ test('운영자가 2단계 인증 후 신고를 처리하고 응답자는 기존
         await expect(answer).toHaveValue(draft);
         await submit.click();
         await expect(respondent.getByRole('heading', { name: '응답을 제출했어요' })).toBeVisible();
+
+        await refreshOwnerList.click();
+        await ownerFilter.getByRole('button', { name: '발행됨', exact: true }).click();
+        await expect(ownerRow.getByText('수집 중', { exact: true })).toBeVisible();
       });
     } finally {
-      await guest.close();
+      await Promise.all([guest.close(), owner.close()]);
     }
   } finally {
     runFixtureSql(operatorId, "delete from auth.users where id = :'operator_id';");
