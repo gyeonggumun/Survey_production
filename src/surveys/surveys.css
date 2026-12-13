@@ -41,7 +41,7 @@
 .survey-notice-info { border-color: #dcebe6; background: #f2f9f6; color: #4d7865; }
 .survey-list-panel, .survey-editor-card, .survey-tip-card, .roadmap-panel { border: 1px solid #e7ede9; border-radius: 14px; background: #fff; box-shadow: 0 5px 18px rgba(38, 70, 53, .035); }
 .survey-list-panel { overflow: hidden; }
-.survey-list-tools { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 16px 18px; border-bottom: 1px solid #edf1ee; }
+.survey-list-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; padding: 16px 18px; border-bottom: 1px solid #edf1ee; }
 .survey-filter-group { display: flex; align-items: center; gap: 4px; }
 .survey-filter { min-height: 32px; padding: 0 11px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: #819087; cursor: pointer; font-size: 10px; font-weight: 650; }
 .survey-filter:hover { background: #f5f8f6; }

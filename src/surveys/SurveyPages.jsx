@@ -35,6 +35,7 @@ import './results.css';
 import { collectionLabels, collectionStatus, statusLabels } from './surveyStatus.js';
 const RESPONSES_PER_PAGE = 20;
 const COLLECTION_CHECK_BATCH_SIZE = 6;
+const DEFAULT_LIST_FILTERS = { filter: 'all', query: '' };
 
 function errorText(error, fallback) {
   const detail = error?.message ? ` (${error.message})` : '';
@@ -53,9 +54,22 @@ function DatabaseNotice({ children, tone = 'error' }) {
 }
 
 export function SurveyListPage() {
+  const { user } = useAuth();
   const [params] = useSearchParams();
   const showTrash = params.get('view') === 'trash';
-  return <SurveyList key={showTrash ? 'trash' : 'active'} showTrash={showTrash} />;
+  return <SurveyList key={`${user?.id}:${showTrash ? 'trash' : 'active'}`} userId={user?.id} showTrash={showTrash} />;
+}
+
+function readListFilters(key) {
+  if (!key) return DEFAULT_LIST_FILTERS;
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(key));
+    const filter = saved?.filter;
+    return {
+      filter: typeof filter === 'string' && Object.hasOwn(statusLabels, filter) ? filter : 'all',
+      query: typeof saved?.query === 'string' ? saved.query : '',
+    };
+  } catch { return DEFAULT_LIST_FILTERS; }
 }
 
 function listedCollectionStatus(survey) {
@@ -65,23 +79,30 @@ function listedCollectionStatus(survey) {
   });
 }
 
-function SurveyList({ showTrash }) {
-  const { user } = useAuth();
+function SurveyList({ userId, showTrash }) {
   const navigate = useNavigate();
   const [surveys, setSurveys] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
-  const [filter, setFilter] = useState('all');
-  const [query, setQuery] = useState('');
+  const filtersKey = userId ? `moa:survey-list:v1:${userId}:${showTrash ? 'trash' : 'active'}` : null;
+  const [{ filter, query }, setFilters] = useState(() => readListFilters(filtersKey));
   const [movingId, setMovingId] = useState('');
   const [copyingId, setCopyingId] = useState('');
   const [notice, setNotice] = useState('');
   const [loadAttempt, setLoadAttempt] = useState(0);
 
   useEffect(() => {
+    if (!filtersKey) return;
+    try {
+      if (filter === 'all' && !query) sessionStorage.removeItem(filtersKey);
+      else sessionStorage.setItem(filtersKey, JSON.stringify({ filter, query }));
+    } catch { /* 현재 화면에서는 검색과 필터를 계속 사용할 수 있습니다. */ }
+  }, [filter, query, filtersKey]);
+
+  useEffect(() => {
     const controller = new AbortController();
     async function loadSurveys() {
-      if (!supabase || !user?.id) {
+      if (!supabase || !userId) {
         setLoadError('Supabase 연결 또는 로그인 정보를 확인해 주세요.');
         setLoading(false);
         return;
@@ -91,7 +112,7 @@ function SurveyList({ showTrash }) {
       const request = showTrash
         ? supabase.rpc('list_trashed_surveys').order('trashed_at', { ascending: false })
         : supabase.from('surveys').select('id, title, description, status, updated_at, closes_at, max_responses, responses(count)')
-          .eq('owner_id', user.id).order('updated_at', { ascending: false });
+          .eq('owner_id', userId).order('updated_at', { ascending: false });
       const { data, error } = await request.abortSignal(controller.signal);
       if (controller.signal.aborted) return;
       if (error) {
@@ -131,7 +152,7 @@ function SurveyList({ showTrash }) {
       setLoading(false);
     });
     return () => controller.abort();
-  }, [user?.id, showTrash, loadAttempt]);
+  }, [userId, showTrash, loadAttempt]);
 
   const visibleSurveys = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase('ko');
@@ -176,7 +197,7 @@ function SurveyList({ showTrash }) {
     setLoadError('');
     try {
       const { data: source, error: surveyError } = await supabase.from('surveys')
-        .select('title, description').eq('id', survey.id).eq('owner_id', user.id).maybeSingle();
+        .select('title, description').eq('id', survey.id).eq('owner_id', userId).maybeSingle();
       if (surveyError || !source) throw surveyError ?? new Error('원본 설문을 찾지 못했어요.');
       const { data: questions, error: questionError } = await supabase.from('questions')
         .select('prompt, type, required, options').eq('survey_id', survey.id).order('position', { ascending: true });
@@ -213,13 +234,19 @@ function SurveyList({ showTrash }) {
         <div className="survey-list-tools">
           {!showTrash && <div className="survey-filter-group" role="group" aria-label="설문 상태 필터">
             {Object.entries({ all: '전체', ...statusLabels }).map(([value, label]) => (
-              <button key={value} className={filter === value ? 'survey-filter survey-filter-active' : 'survey-filter'} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>
+              <button key={value} className={filter === value ? 'survey-filter survey-filter-active' : 'survey-filter'} type="button"
+                aria-pressed={filter === value} onClick={() => setFilters(current => ({ ...current, filter: value }))}>{label}</button>
             ))}
           </div>}
           <label className="survey-search-field">
             <span className="sr-only">설문 검색</span>
-            <input type="search" placeholder="제목 또는 설명 검색" value={query} onChange={(event) => setQuery(event.target.value)} />
+            <input type="search" placeholder="제목 또는 설명 검색" value={query} onChange={(event) => {
+              const value = event.target.value;
+              setFilters(current => ({ ...current, query: value }));
+            }} />
           </label>
+          {(query || filter !== 'all') && <button type="button" className="survey-button survey-button-secondary"
+            onClick={() => setFilters(DEFAULT_LIST_FILTERS)}>{showTrash ? '검색 초기화' : '필터 초기화'}</button>}
         </div>
 
         {loading ? (
@@ -254,14 +281,13 @@ function SurveyList({ showTrash }) {
           <div className="survey-empty-state">
             <span className="survey-empty-icon"><Trash2 size={25} /></span>
             <h2>{surveys.length ? '검색 결과가 없어요' : '휴지통이 비어 있어요'}</h2>
-            {surveys.length > 0 && <button className="survey-button survey-button-secondary" type="button" onClick={() => setQuery('')}>검색 초기화</button>}
           </div>
         ) : (
           <div className="survey-empty-state">
             <span className="survey-empty-icon"><FilePlus2 size={25} /></span>
             <h2>{surveys.length ? '검색 결과가 없어요' : '첫 설문을 만들어 보세요'}</h2>
             <p>{surveys.length ? '검색어나 상태 필터를 바꿔 다시 확인해 주세요.' : '설문 제목과 질문을 작성한 뒤 임시 저장하거나 발행할 수 있어요.'}</p>
-            {surveys.length ? <button className="survey-button survey-button-secondary" type="button" onClick={() => { setQuery(''); setFilter('all'); }}>필터 초기화</button> : <Link className="survey-button survey-button-primary" to="/surveys/new"><Plus size={17} />새 설문 만들기</Link>}
+            {surveys.length === 0 && <Link className="survey-button survey-button-primary" to="/surveys/new"><Plus size={17} />새 설문 만들기</Link>}
           </div>
         )}
       </div>
