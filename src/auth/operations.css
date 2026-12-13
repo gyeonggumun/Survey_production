@@ -8,3 +8,7 @@
 .operations-table th, .operations-table td { padding: 8px 4px; border-bottom: 1px solid #d6e5dc; text-align: left; }
 .operations-queue-actions { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .operations-report-row { padding: 12px 0; border-bottom: 1px solid #d6e5dc; overflow-wrap: anywhere; }
+.operations-checks ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 12px; padding: 0; list-style: none; }
+.operations-checks li { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px; border: 1px solid #d6e5dc; border-radius: 10px; }
+.operations-checks li h3, .operations-checks li p { margin: 0; }
+.operations-checks li p { flex: 1; color: #536c5e; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }

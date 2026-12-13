@@ -21,6 +21,7 @@ test('이메일로 가입을 확인하고 재설정 링크로 새 비밀번호�
   await expect(page.getByRole('link', { name: '새 설문 만들기' }).first()).toBeVisible();
   await page.goto('/admin');
   await expect(page.getByRole('alert')).toHaveText('운영 지표를 볼 수 있는 계정이 아닙니다.');
+  await expect(page.getByRole('button', { name: '운영 점검', exact: true })).toHaveCount(0);
   await page.goto('/reset-password');
   await expect(page.getByRole('button', { name: '비밀번호 변경하기' })).toHaveCount(0);
   await page.getByRole('link', { name: '새 재설정 링크 요청' }).click();

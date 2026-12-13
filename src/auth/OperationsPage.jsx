@@ -70,11 +70,39 @@ export default function OperationsPage() {
             if (section !== 'metrics') { setSection('metrics'); reload(); }
           }}>운영 현황</button>
           <button type="button" className="survey-button survey-button-secondary" aria-pressed={section === 'reports'} onClick={() => setSection('reports')}>설문 신고 관리</button>
+          <button type="button" className="survey-button survey-button-secondary" aria-pressed={section === 'checks'} onClick={() => setSection('checks')}>운영 점검</button>
         </nav>
-        {section === 'reports' ? <OperationsReports /> :
-          <OperationsReport report={view.report} activation={view.activation} days={days} onDaysChange={setDays} />}
+        {section === 'metrics' && <OperationsReport report={view.report} activation={view.activation} days={days} onDaysChange={setDays} />}
+        {section === 'reports' && <OperationsReports />}
+        {section === 'checks' && <OperationsChecks />}
       </>}
     </main>
+  );
+}
+
+function OperationsChecks() {
+  return (
+    <section className="survey-result-card operations-checks" aria-labelledby="operations-checks-heading">
+      <h2 id="operations-checks-heading">운영 점검</h2>
+      <ul>
+        <li>
+          <h3>서비스 상태</h3>
+          <p>마지막 운영 점검 결과와 실패 기록을 확인합니다.</p>
+          <Link className="survey-button survey-button-secondary" to="/status" target="_blank" rel="noopener">서비스 상태 열기 (새 탭)</Link>
+        </li>
+        <li>
+          <h3>Vercel 사용량</h3>
+          <p>survey-production의 최근 30일 데이터 전송량과 함수 호출 수를 확인합니다.</p>
+          <a className="survey-button survey-button-secondary" href="https://vercel.com/gyeonggumuns-projects/survey-production/usage" target="_blank" rel="noopener">Vercel 사용량 열기 (새 탭)</a>
+        </li>
+        <li>
+          <h3>Supabase 사용량</h3>
+          <p>survey-maker의 현재 청구 주기 DB 크기, 전송량, 월간 활성 사용자를 확인합니다.</p>
+          <a className="survey-button survey-button-secondary" href="https://supabase.com/dashboard/org/rnkukomctudmpjxbwojk/usage?projectRef=blhxyoloslthrdpiwfks" target="_blank" rel="noopener">Supabase 사용량 열기 (새 탭)</a>
+        </li>
+      </ul>
+      <p>사용량과 한도는 각 대시보드에서 확인합니다. 해당 프로젝트나 조직의 접근 권한이 필요합니다.</p>
+    </section>
   );
 }
 
