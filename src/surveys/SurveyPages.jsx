@@ -34,6 +34,7 @@ import './results.css';
 
 import { collectionLabels, collectionStatus, statusLabels } from './surveyStatus.js';
 const RESPONSES_PER_PAGE = 20;
+const COLLECTION_CHECK_BATCH_SIZE = 6;
 
 function errorText(error, fallback) {
   const detail = error?.message ? ` (${error.message})` : '';
@@ -57,6 +58,13 @@ export function SurveyListPage() {
   return <SurveyList key={showTrash ? 'trash' : 'active'} showTrash={showTrash} />;
 }
 
+function listedCollectionStatus(survey) {
+  return collectionStatus(survey.status, {
+    deadline: survey.closes_at, maximum: survey.max_responses, count: survey.responses?.[0]?.count,
+    serverClosed: survey.serverClosed,
+  });
+}
+
 function SurveyList({ showTrash }) {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -68,9 +76,10 @@ function SurveyList({ showTrash }) {
   const [movingId, setMovingId] = useState('');
   const [copyingId, setCopyingId] = useState('');
   const [notice, setNotice] = useState('');
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
     async function loadSurveys() {
       if (!supabase || !user?.id) {
         setLoadError('Supabase 연결 또는 로그인 정보를 확인해 주세요.');
@@ -79,36 +88,59 @@ function SurveyList({ showTrash }) {
       }
       setLoading(true);
       setLoadError('');
-      const { data, error } = showTrash
-        ? await supabase.rpc('list_trashed_surveys').order('trashed_at', { ascending: false })
-        : await supabase.from('surveys').select('id, title, description, status, updated_at, closes_at, max_responses, responses(count)')
+      const request = showTrash
+        ? supabase.rpc('list_trashed_surveys').order('trashed_at', { ascending: false })
+        : supabase.from('surveys').select('id, title, description, status, updated_at, closes_at, max_responses, responses(count)')
           .eq('owner_id', user.id).order('updated_at', { ascending: false });
-      if (!active) return;
+      const { data, error } = await request.abortSignal(controller.signal);
+      if (controller.signal.aborted) return;
       if (error) {
         setLoadError(showTrash ? '휴지통을 불러오지 못했어요. 잠시 후 다시 열어 주세요.' : '설문 목록을 불러오지 못했어요.');
         setSurveys([]);
-      } else {
-        setSurveys(data ?? []);
+        setLoading(false);
+        return;
       }
+      const rows = data ?? [];
+      setSurveys(rows);
       setLoading(false);
+      if (showTrash) return;
+
+      const unchecked = rows.filter(survey => listedCollectionStatus(survey) === 'published');
+      for (let start = 0; start < unchecked.length; start += COLLECTION_CHECK_BATCH_SIZE) {
+        const batch = unchecked.slice(start, start + COLLECTION_CHECK_BATCH_SIZE);
+        const results = await Promise.allSettled(batch.map(async ({ id }) => {
+          const { data: closed, error: statusError } = await supabase.rpc('is_survey_closed', { p_survey_id: id })
+            .abortSignal(controller.signal);
+          return { id, closed: statusError ? null : closed };
+        }));
+        if (controller.signal.aborted) return;
+
+        const confirmed = new Map();
+        for (const result of results) {
+          if (result.status === 'fulfilled' && typeof result.value.closed === 'boolean') {
+            confirmed.set(result.value.id, result.value.closed);
+          }
+        }
+        if (confirmed.size) setSurveys(current => current.map(survey => confirmed.has(survey.id)
+          ? { ...survey, serverClosed: confirmed.get(survey.id) } : survey));
+      }
     }
     loadSurveys().catch(() => {
-      if (!active) return;
+      if (controller.signal.aborted) return;
       setLoadError('설문을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.');
       setLoading(false);
     });
-    return () => { active = false; };
-  }, [user?.id, showTrash]);
+    return () => controller.abort();
+  }, [user?.id, showTrash, loadAttempt]);
 
   const visibleSurveys = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase('ko');
     return surveys.map((survey) => ({
       ...survey,
-      collection: collectionStatus(survey.status, {
-        deadline: survey.closes_at, maximum: survey.max_responses, count: survey.responses?.[0]?.count,
-      }),
+      collection: listedCollectionStatus(survey),
     })).filter((survey) => {
-      const filterStatus = survey.collection === 'draft' || survey.collection === 'published' ? survey.collection : 'closed';
+      const published = survey.collection === 'published' || survey.collection === 'collecting';
+      const filterStatus = published ? 'published' : survey.collection === 'draft' ? 'draft' : 'closed';
       const matchesStatus = filter === 'all' || filterStatus === filter;
       const matchesQuery = !normalized || `${survey.title ?? ''} ${survey.description ?? ''}`.toLocaleLowerCase('ko').includes(normalized);
       return matchesStatus && matchesQuery;
@@ -167,6 +199,8 @@ function SurveyList({ showTrash }) {
         </div>
         <div className="survey-editor-actions">
           {showTrash ? <Link className="survey-button survey-button-secondary" to="/surveys"><ArrowLeft size={16} />내 설문으로</Link> : <>
+            <button className="survey-button survey-button-secondary" type="button" disabled={loading || Boolean(movingId || copyingId)}
+              onClick={() => setLoadAttempt(value => value + 1)}>목록 새로고침</button>
             <Link className="survey-button survey-button-secondary" to="/surveys?view=trash"><Trash2 size={16} />휴지통</Link>
             <Link className="survey-button survey-button-primary" to="/surveys/new"><Plus size={17} />새 설문 만들기</Link>
           </>}
