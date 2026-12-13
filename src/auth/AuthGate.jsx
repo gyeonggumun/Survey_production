@@ -4,6 +4,7 @@ import PublicSurveyPage from '../surveys/PublicSurveyPage.jsx';
 import SurveyFlow from '../surveys/SurveyFlow.jsx';
 import { useAuth } from './AuthContext.jsx';
 import AuthPage from './AuthPage.jsx';
+import { getSafeReturnPath } from './authRedirect.js';
 import OperationsPage from './OperationsPage.jsx';
 import { DemoPage, ResponseDataPage, WelcomePage } from '../landing/WelcomePages.jsx';
 import ServiceStatusPage from '../landing/ServiceStatusPage.jsx';
@@ -44,7 +45,7 @@ export default function AuthGate() {
 
   if (location.pathname === '/auth') {
     const recoveryRequest = new URLSearchParams(location.search).get('mode') === 'forgot';
-    return user && !recoveryRequest ? <Navigate to="/" replace /> : <AuthPage key={recoveryRequest ? 'forgot' : 'auth'} />;
+    return user && !recoveryRequest ? <Navigate to={getSafeReturnPath(location)} replace /> : <AuthPage key={recoveryRequest ? 'forgot' : 'auth'} />;
   }
 
   if (location.pathname === '/' && !user) return <WelcomePage />;

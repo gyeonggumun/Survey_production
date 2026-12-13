@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from './AuthContext.jsx';
+import { getSafeReturnPath } from './authRedirect.js';
 import { isPreviewDeployment } from '../lib/supabase.js';
 import './AuthPage.css';
 
@@ -54,13 +55,6 @@ function getAuthErrorMessage(error) {
     return 'Supabase에 연결할 수 없습니다. 연결 정보와 네트워크를 확인해 주세요.';
   }
   return '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.';
-}
-
-function getSafeReturnPath(location) {
-  const { pathname, search } = location.state?.from ?? {};
-  return typeof pathname === 'string' && pathname.startsWith('/') && pathname !== '/auth'
-    ? { pathname, search: typeof search === 'string' && search.startsWith('?') ? search : '' }
-    : '/';
 }
 
 export default function AuthPage() {

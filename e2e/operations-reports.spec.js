@@ -71,16 +71,23 @@ test('운영자가 2단계 인증 후 신고를 정렬하고 종결한다', asyn
       await page.goto('/admin');
       await page.getByLabel('이메일', { exact: true }).fill(email);
       await page.getByLabel('비밀번호', { exact: true }).fill(password);
-      const accessResponse = page.waitForResponse(response =>
-        new URL(response.url()).pathname === '/rest/v1/rpc/operations_access');
+      const accessRequests = [];
+      const isAccessRequest = url => new URL(url).pathname === '/rest/v1/rpc/operations_access';
+      page.on('response', response => {
+        if (isAccessRequest(response.url())) accessRequests.push(String(response.status()));
+      });
+      page.on('requestfailed', failed => {
+        if (isAccessRequest(failed.url())) accessRequests.push(failed.failure()?.errorText ?? '요청 실패');
+      });
       await page.getByRole('button', { name: '로그인', exact: true }).click();
       await expect(page).toHaveURL(url => url.pathname === '/admin');
-      const access = await accessResponse;
-      expect(await access.json(), `운영자 권한 확인 HTTP ${access.status()}`).toBe(true);
-      const mfaHeading = page.getByRole('heading', { name: '운영자 2단계 인증' });
-      const accessError = page.getByRole('alert');
-      await expect(mfaHeading.or(accessError)).toBeVisible();
-      expect(await accessError.allTextContents(), '운영자 2단계 인증 화면 진입').toEqual([]);
+      try {
+        await expect(page.getByRole('heading', { name: '운영자 2단계 인증' })).toBeVisible();
+      } catch (error) {
+        const route = new URL(page.url()).pathname;
+        const alerts = await page.getByRole('alert').allTextContents();
+        throw new Error(`운영자 인증 화면 진입 실패 (${route}): ${alerts.join(' / ')} [권한 조회 ${accessRequests.join(', ') || '응답 없음'}]`, { cause: error });
+      }
       await expect(page.getByRole('navigation', { name: '관리자 메뉴' })).toHaveCount(0);
       await page.getByRole('button', { name: '인증 앱 등록' }).click();
       const secret = await page.locator('main code').innerText();
