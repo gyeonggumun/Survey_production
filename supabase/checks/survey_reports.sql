@@ -61,11 +61,26 @@ select set_config('report_test.report', id::text, true)
 from survey_link_internal.survey_reports
 where survey_id = current_setting('report_test.survey')::uuid and reason = 'spam';
 
+with surveys as (
+  insert into public.surveys(owner_id, title)
+  select current_setting('report_test.owner')::uuid, '대기열 점검' from generate_series(1, 22)
+  returning id
+), reports as (
+  insert into survey_link_internal.survey_reports(survey_id, reason, reported_at)
+  select id, 'other', '2020-01-01T00:00:00Z' from surveys
+  returning id
+)
+select set_config('report_test.old_ids', array_agg(id order by id)::text, true) from reports;
+
 set local role authenticated;
 do $$
 declare
   report_id uuid := current_setting('report_test.report')::uuid;
   report jsonb;
+  old_ids uuid[] := current_setting('report_test.old_ids')::uuid[];
+  oldest_page jsonb;
+  next_page jsonb;
+  last_visible jsonb;
 begin
   perform set_config('request.jwt.claims', jsonb_build_object('sub', current_setting('report_test.owner'), 'aal', 'aal2')::text, true);
   begin
@@ -75,11 +90,28 @@ begin
   end;
   perform set_config('request.jwt.claims', jsonb_build_object('sub', current_setting('report_test.operator'), 'aal', 'aal1')::text, true);
   begin
+    perform public.operations_report_queue('pending_oldest', null, null);
+    raise exception '2단계 인증 전 운영자가 오래된 신고 목록을 열 수 있음';
+  exception when insufficient_privilege then null;
+  end;
+  begin
     perform public.operations_review_report(report_id, 'suspended');
     raise exception '2단계 인증 전 운영자가 차단함';
   exception when insufficient_privilege then null;
   end;
   perform set_config('request.jwt.claims', jsonb_build_object('sub', current_setting('report_test.operator'), 'aal', 'aal2')::text, true);
+  oldest_page := public.operations_report_queue('pending_oldest', null, null);
+  if jsonb_array_length(oldest_page) <> 21
+    or (select array_agg((item->>'id')::uuid order by entry_no) from jsonb_array_elements(oldest_page) with ordinality as entries(item, entry_no))
+      is distinct from old_ids[1:21] then
+    raise exception '오래된 미처리 신고가 접수 시각과 ID 순서로 정렬되지 않음';
+  end if;
+  last_visible := oldest_page->19;
+  next_page := public.operations_report_queue('pending_oldest', (last_visible->>'reported_at')::timestamptz, (last_visible->>'id')::uuid);
+  if (next_page->0->>'id')::uuid is distinct from old_ids[21]
+    or (next_page->1->>'id')::uuid is distinct from old_ids[22] then
+    raise exception '접수 시각이 같은 신고가 다음 페이지에서 누락되거나 중복됨';
+  end if;
   select item into report from jsonb_array_elements(public.operations_report_queue('pending', null, null)) item
     where item->>'id' = report_id::text;
   if not coalesce(report @> '{"reason":"spam","can_open":true}', false)
