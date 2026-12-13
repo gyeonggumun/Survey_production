@@ -270,7 +270,7 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
     try {
       const closed = await guest.newPage();
       await closed.goto(shareUrl.href);
-      await expect(closed.getByRole('heading', { name: '응답 수집이 마감됐어요' })).toBeVisible();
+      await expect(closed.getByRole('heading', { name: '현재 응답을 받지 않아요' })).toBeVisible();
     } finally {
       await guest.close();
     }

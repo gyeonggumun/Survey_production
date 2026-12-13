@@ -34,7 +34,7 @@ function authenticatorCode(secret) {
   return String(code).padStart(6, '0');
 }
 
-test('운영자가 2단계 인증 후 신고를 정렬하고 종결한다', async ({ page, request }) => {
+test('운영자가 2단계 인증 후 신고를 처리하고 응답자는 기존 링크를 다시 열 수 있다', async ({ page, browser, request }) => {
   const id = randomUUID();
   const email = `operator-${id}@example.com`;
   const password = `Test!9a${id}`;
@@ -122,6 +122,53 @@ test('운영자가 2단계 인증 후 신고를 정렬하고 종결한다', asyn
       await expect(titles).toHaveText([oldestTitle]);
       await expect(oldest.getByText(/신고 종결 ·/)).toBeVisible();
     });
+
+    const guest = await browser.newContext();
+    try {
+      const respondent = await guest.newPage();
+      const answer = respondent.getByRole('textbox', { name: '의견', exact: true });
+      const publicTitle = respondent.getByRole('heading', { name: newestTitle, exact: true });
+      const unavailable = respondent.getByRole('heading', { name: '현재 응답을 받지 않아요' });
+      const recheck = respondent.getByRole('button', { name: '응답 상태 다시 확인' });
+      const submit = respondent.getByRole('button', { name: '응답 제출하기' });
+      const draft = '수집이 다시 열리면 제출할 의견입니다.';
+
+      await test.step('차단 중에는 비로그인 응답 화면에서 설문 내용이 숨겨진다', async () => {
+        await queue.getByLabel('신고 상태').selectOption('pending');
+        const link = newest.getByRole('link', { name: '공개 설문 열기 (새 탭)' });
+        await respondent.goto(await link.getAttribute('href'));
+        await expect(publicTitle).toBeVisible();
+        await answer.fill(draft);
+
+        await newest.getByRole('button', { name: '공개 차단', exact: true }).click();
+        await newest.getByRole('button', { name: '공개 차단 확인' }).click();
+        await expect(titles).toHaveCount(0);
+        await respondent.reload();
+        await expect(unavailable).toBeVisible();
+        await expect(publicTitle).toHaveCount(0);
+        await expect(answer).toHaveCount(0);
+        await expect(submit).toHaveCount(0);
+        await recheck.click();
+        await expect(unavailable).toBeFocused();
+      });
+
+      await test.step('차단 해제 후 기존 링크에서 답변을 복원해 제출한다', async () => {
+        await queue.getByLabel('신고 상태').selectOption('suspended');
+        await newest.getByRole('button', { name: '차단 해제', exact: true }).click();
+        await newest.getByRole('button', { name: '차단 해제 확인' }).click();
+        await expect(titles).toHaveCount(0);
+        await queue.getByLabel('신고 상태').selectOption('resolved');
+        await expect(newest.getByText(/차단 해제 ·/)).toBeVisible();
+
+        await recheck.click();
+        await expect(publicTitle).toBeFocused();
+        await expect(answer).toHaveValue(draft);
+        await submit.click();
+        await expect(respondent.getByRole('heading', { name: '응답을 제출했어요' })).toBeVisible();
+      });
+    } finally {
+      await guest.close();
+    }
   } finally {
     runFixtureSql(operatorId, "delete from auth.users where id = :'operator_id';");
   }
