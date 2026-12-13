@@ -61,7 +61,7 @@ export default function HelpPage() {
 
         <section aria-labelledby="creator">
           <h2 id="creator" tabIndex={-1}>설문 작성·결과</h2>
-          <p>편집 화면의 미리보기에서 휴대폰 크기로 확인한 뒤 발행하세요. 발행 후에는 편집 화면에서 응답 링크를 복사하고, 응답 분석에서 기간을 설정하거나 CSV를 내려받을 수 있어요.</p>
+          <p>편집 화면의 미리보기에서 휴대폰 크기로 확인한 뒤 발행하세요. 발행 후 자동 복사가 제한되면 선택된 응답 링크 주소를 직접 복사할 수 있어요. 응답 분석에서 기간을 설정하거나 CSV를 내려받을 수 있어요.</p>
           <div className="help-links"><Link to="/surveys">내 설문 열기</Link><Link to="/results">응답 분석 열기</Link></div>
         </section>
       </article>

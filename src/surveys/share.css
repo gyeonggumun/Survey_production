@@ -8,13 +8,26 @@
   border-radius: 12px;
   background: #f7fbf8;
 }
-.survey-share-copy { display: grid; min-width: 0; gap: 5px; }
+.survey-share-copy { display: grid; flex: 1; min-width: 0; gap: 5px; }
 .survey-share-copy > strong { color: #3e5949; font-size: 12px; }
-.survey-share-copy > p { margin: 0; color: #83948a; font-size: 10px; line-height: 1.5; }
-.survey-share-copy > code { overflow: hidden; color: #318063; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.survey-share-copy > p { margin: 0; color: #50685d; font-size: 12px; line-height: 1.5; }
+.survey-share-address {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid #bccfc3;
+  border-radius: 6px;
+  background: #fff;
+  color: #28483d;
+  font: inherit;
+  font-size: 1rem;
+}
+.survey-share-address:focus { outline: 2px solid #18866e; outline-offset: 2px; }
+.survey-share-feedback { color: #28483d; font-size: 12px; line-height: 1.5; }
 .survey-share-actions { display: flex; flex: 0 0 auto; gap: 7px; }
 @media (max-width: 600px) {
   .survey-share-card { align-items: stretch; flex-direction: column; gap: 12px; padding: 14px; }
   .survey-share-actions { display: grid; grid-template-columns: 1fr 1fr; }
-  .survey-share-actions .survey-button { padding: 0 8px; font-size: 10px; }
+  .survey-share-actions .survey-button { min-height: 44px; padding: 0 8px; font-size: 12px; }
 }
