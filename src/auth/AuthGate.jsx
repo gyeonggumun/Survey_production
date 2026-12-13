@@ -1,16 +1,18 @@
+import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import App from '../App.jsx';
 import PublicSurveyPage from '../surveys/PublicSurveyPage.jsx';
-import SurveyFlow from '../surveys/SurveyFlow.jsx';
 import { useAuth } from './AuthContext.jsx';
 import AuthPage from './AuthPage.jsx';
 import { getSafeReturnPath } from './authRedirect.js';
-import OperationsPage from './OperationsPage.jsx';
 import { DemoPage, ResponseDataPage, WelcomePage } from '../landing/WelcomePages.jsx';
 import ServiceStatusPage from '../landing/ServiceStatusPage.jsx';
 import HelpPage from '../landing/HelpPage.jsx';
 
-function SessionLoadingScreen() {
+const Workspace = lazy(() => import('../App.jsx'));
+const SurveyFlow = lazy(() => import('../surveys/SurveyFlow.jsx'));
+const OperationsPage = lazy(() => import('./OperationsPage.jsx'));
+
+function LoadingScreen({ message = '계정 정보를 확인하고 있어요' }) {
   return (
     <main className="auth-loading-screen" role="status" aria-live="polite">
       <span className="auth-loading-mark" aria-hidden="true">
@@ -18,10 +20,17 @@ function SessionLoadingScreen() {
         <span />
         <span />
       </span>
-      <strong>계정 정보를 확인하고 있어요</strong>
+      <strong>{message}</strong>
       <span>잠시만 기다려 주세요.</span>
     </main>
   );
+}
+
+export function RouteLoadError() {
+  return <main className="auth-loading-screen" role="alert">
+    <strong>화면을 불러오지 못했어요</strong>
+    <button className="survey-button survey-button-secondary" type="button" onClick={() => window.location.reload()}>새로고침</button>
+  </main>;
 }
 
 export default function AuthGate() {
@@ -38,7 +47,7 @@ export default function AuthGate() {
   if (location.pathname === '/status' || location.pathname === '/status/') return <ServiceStatusPage />;
   if (location.pathname === '/help' || location.pathname === '/help/') return <HelpPage />;
 
-  if (isLoading) return <SessionLoadingScreen />;
+  if (isLoading) return <LoadingScreen />;
 
   // 비밀번호 복구 링크는 세션이 생성된 뒤에도 재설정 화면에 남아야 합니다.
   if (location.pathname === '/reset-password') return <AuthPage key="reset-password" />;
@@ -54,10 +63,9 @@ export default function AuthGate() {
     return <Navigate to="/auth" replace state={{ from: location }} />;
   }
 
-  if (location.pathname === '/admin') return <OperationsPage key={user.id} />;
-
-  // 설문 및 응답 결과 영역은 인증 사용자용 데이터베이스 화면을 사용합니다.
-  if (/^\/(?:surveys|results)(?:\/|$)/.test(location.pathname)) return <SurveyFlow />;
-
-  return <App />;
+  const Page = location.pathname === '/admin' ? OperationsPage :
+    /^\/(?:surveys|results)(?:\/|$)/.test(location.pathname) ? SurveyFlow : Workspace;
+  return <Suspense fallback={<LoadingScreen message="화면을 불러오고 있어요" />}>
+    <Page key={user.id} />
+  </Suspense>;
 }

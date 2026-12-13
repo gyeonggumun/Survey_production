@@ -10,6 +10,7 @@ import { getRequiredProgress } from './requiredProgress.js';
 import { SurveyResponseIntro, SurveyResponseProgress, SurveyResponseQuestion } from './SurveyResponseContent.jsx';
 import SurveyReportForm from './SurveyReportForm.jsx';
 import './surveys.css';
+import './public-survey.css';
 
 const submissionTimeoutMs = 25_000;
 
