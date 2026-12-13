@@ -392,8 +392,13 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
       await trash.click();
       await expect(search).toHaveValue('휴지통 검색 확인');
       await back.click();
+      await expect(page).toHaveURL(url => url.pathname === '/surveys' && !url.searchParams.has('view'));
+      await expect(search).toHaveValue(title);
+      await expect(surveyRow).toBeVisible();
 
-      await search.fill('검색에 일치하지 않는 설문 이름');
+      const noMatch = '검색에 일치하지 않는 설문 이름';
+      await search.fill(noMatch);
+      await expect(search).toHaveValue(noMatch);
       await expect(page.getByRole('heading', { name: '검색 결과가 없어요' })).toBeVisible();
       await page.getByRole('button', { name: '필터 초기화' }).click();
       await expect(search).toHaveValue('');
