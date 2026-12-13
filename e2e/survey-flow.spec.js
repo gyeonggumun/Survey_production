@@ -27,7 +27,16 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
     await page.getByLabel('이메일', { exact: true }).fill(email);
     await page.getByLabel('비밀번호', { exact: true }).fill(password);
     await page.getByRole('button', { name: '로그인', exact: true }).click();
-    await page.getByRole('link', { name: '새 설문 만들기' }).first().click();
+    await test.step('작업 화면의 코드 요청이 실패해도 새로고침으로 해당 화면을 연다', async () => {
+      const workspaceChunk = /\/assets\/SurveyFlow-[^/]+\.js$/;
+      await page.route(workspaceChunk, route => route.abort());
+      await page.getByRole('link', { name: '새 설문 만들기' }).first().click();
+      const loadError = page.getByRole('alert').filter({ hasText: '화면을 불러오지 못했어요' });
+      await expect(loadError).toBeVisible();
+      await page.unroute(workspaceChunk);
+      await loadError.getByRole('button', { name: '새로고침' }).click();
+      await expect(page.getByRole('heading', { name: '새 설문 만들기' })).toBeVisible();
+    });
     await page.getByLabel('설문 설명').fill(collectionPurpose);
     await page.getByLabel('질문 내용', { exact: true }).fill(prompt);
     await page.getByRole('button', { name: '방문 유형·만족도 질문 추가' }).click();
@@ -146,6 +155,11 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
       const respondent = await guest.newPage();
       await respondent.clock.install();
       const calls = [];
+      const workspaceRequests = [];
+      respondent.on('request', request => {
+        const path = new URL(request.url()).pathname;
+        if (/\/assets\/(?:App|SurveyFlow|OperationsPage)-[^/]+\.js$/.test(path)) workspaceRequests.push(path);
+      });
       respondent.on('response', response => {
         const url = new URL(response.url());
         if (url.pathname.startsWith('/rest/v1/')) calls.push(`${url.pathname} ${response.status()}`);
@@ -162,6 +176,7 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
       }
       await expect(respondent.getByRole('article')).toHaveCSS('padding-left', '16px');
       expect(await respondent.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+      expect(workspaceRequests).toEqual([]);
       await expect(respondent.getByText(collectionPurpose, { exact: true })).toBeVisible();
       await expect(respondent.getByRole('link', { name: '응답 데이터 안내 (새 탭)' })).toHaveAttribute('href', '/response-data');
       await respondent.getByText('이 설문 신고하기', { exact: true }).click();
