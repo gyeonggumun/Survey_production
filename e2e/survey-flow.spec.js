@@ -64,6 +64,41 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
   expect(shareUrl.origin).toBe(baseURL);
   expect(shareUrl.pathname).toMatch(/^\/s\/[a-f0-9-]+$/);
 
+  await test.step('휴대폰 너비에서 응답 링크를 복사하고 자동 복사가 차단되면 주소를 직접 선택한다', async () => {
+    const viewport = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    try {
+      const share = page.getByRole('complementary', { name: '설문 공개 링크' });
+      const address = share.getByRole('textbox', { name: '설문 응답 링크 주소' });
+      await expect(address).toHaveValue(shareUrl.href);
+      await expect(address).toHaveJSProperty('readOnly', true);
+      const box = await share.boundingBox();
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(390);
+
+      await page.evaluate(() => {
+        let clipboardText;
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+          writeText: async text => { clipboardText = text; },
+          readText: async () => clipboardText,
+        } });
+      });
+      await share.getByRole('button', { name: '링크 복사' }).click();
+      await expect(share.getByRole('button', { name: '복사했어요' })).toBeVisible();
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(shareUrl.href);
+
+      await page.evaluate(() => {
+        navigator.clipboard.writeText = async () => { throw new DOMException('복사 권한 없음', 'NotAllowedError'); };
+      });
+      await share.getByRole('button', { name: /^(링크 복사|복사했어요)$/ }).click();
+      await expect(share.getByRole('status')).toContainText('선택된 주소를 직접 복사해 주세요.');
+      await expect(address).toBeFocused();
+      expect(await address.evaluate(input => [input.selectionStart, input.selectionEnd])).toEqual([0, shareUrl.href.length]);
+    } finally {
+      await page.setViewportSize(viewport);
+    }
+  });
+
   await test.step('세션을 공유하지 않는 브라우저에서 공개 설문에 응답한다', async () => {
     const guest = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     let releaseFirstRequest;
