@@ -12,8 +12,17 @@ const reasons = {
 const actions = { dismissed: '신고 종결', suspended: '공개 차단', restore: '차단 해제' };
 const dateTime = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Seoul' });
 
+function formatWait(reportedAt, now) {
+  const hours = Math.max(0, Math.floor((now - Date.parse(reportedAt)) / 3_600_000));
+  if (hours < 1) return '1시간 미만';
+  if (hours < 24) return `${hours}시간`;
+  const days = Math.floor(hours / 24);
+  return hours % 24 ? `${days}일 ${hours % 24}시간` : `${days}일`;
+}
+
 export default function OperationsReports() {
   const [view, setView] = useState('pending');
+  const [sort, setSort] = useState('newest');
   const [starts, setStarts] = useState([null]);
   const [rows, setRows] = useState(null);
   const [error, setError] = useState('');
@@ -22,6 +31,8 @@ export default function OperationsReports() {
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const cursor = starts.at(-1);
+  const queryView = view === 'pending' && sort === 'oldest' ? 'pending_oldest' : view;
+  const now = Date.now();
 
   useEffect(() => {
     let active = true;
@@ -30,19 +41,20 @@ export default function OperationsReports() {
     async function load() {
       try {
         const result = await supabase.rpc('operations_report_queue', {
-          p_view: view, p_before: cursor?.reported_at ?? null, p_before_id: cursor?.id ?? null,
+          p_view: queryView, p_before: cursor?.reported_at ?? null, p_before_id: cursor?.id ?? null,
         });
         if (result.error) throw result.error;
         if (active) setRows(result.data);
       } catch (failure) {
-        if (active) setError(failure?.code === '42501'
-          ? '현재 세션에서 신고 목록을 볼 권한이 없어요. 운영자 권한 또는 2단계 인증 상태를 확인해 주세요.'
-          : '신고 목록을 불러오지 못했어요.');
+        if (!active) return;
+        if (failure?.code === '42501') setError('현재 세션에서 신고 목록을 볼 권한이 없어요. 운영자 권한 또는 2단계 인증 상태를 확인해 주세요.');
+        else if (failure?.code === '22023' && queryView === 'pending_oldest') setError('오래된 순 조회를 사용할 수 없어요. 최신순으로 바꿔 확인해 주세요.');
+        else setError('신고 목록을 불러오지 못했어요.');
       }
     }
     load();
     return () => { active = false; };
-  }, [view, cursor, attempt]);
+  }, [queryView, cursor, attempt]);
 
   async function applyReview() {
     if (!review || busy) return;
@@ -78,6 +90,14 @@ export default function OperationsReports() {
           {reportViews.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </label>
+      {view === 'pending' && <label className="survey-select-label">접수 순서
+        <select className="survey-select" value={sort} disabled={busy} onChange={event => {
+          setSort(event.target.value); setRows(null); setStarts([null]); setReview(null); setNotice('');
+        }}>
+          <option value="newest">최신순</option>
+          <option value="oldest">오래된 순</option>
+        </select>
+      </label>}
       <button type="button" className="survey-button survey-button-secondary" disabled={busy}
         onClick={() => { setStarts([null]); setReview(null); setNotice(''); setAttempt(value => value + 1); }}>목록 새로고침</button>
     </div>
@@ -88,7 +108,8 @@ export default function OperationsReports() {
     {rows?.slice(0, PAGE_SIZE).map(row => (
       <article className="operations-report-row" key={row.id}>
         <h3>{row.title}</h3>
-        <p>{reasons[row.reason]} · 접수 {dateTime.format(new Date(row.reported_at))}</p>
+        <p>{reasons[row.reason]} · 접수 <time dateTime={row.reported_at}>{dateTime.format(new Date(row.reported_at))}</time>
+          {view === 'pending' && <> · <strong>대기 {formatWait(row.reported_at, now)}</strong></>}</p>
         {row.reviewed_at && <p>{row.restored_at ? '차단 해제' : actions[row.decision]} · {dateTime.format(new Date(row.restored_at ?? row.reviewed_at))}</p>}
         <div className="operations-queue-actions">
           {row.can_open && <a href={`/s/${row.survey_id}`} target="_blank" rel="noopener noreferrer">공개 설문 열기 (새 탭)</a>}
