@@ -319,6 +319,31 @@ function FilteredResponsesEmpty({ onReset }) {
   return <div className="survey-empty-state"><h2>선택한 기간에 응답이 없어요</h2><button type="button" className="survey-button survey-button-secondary" onClick={onReset}>전체 기간 보기</button></div>;
 }
 
+function EmptySurveyResponses({ survey, icon: Icon }) {
+  const { data: closed, loading, retry } = useResultRpc('is_survey_closed',
+    survey.status === 'published' ? { p_survey_id: survey.id } : null);
+  const editPath = `/surveys/${survey.id}/edit`;
+  let nextAction;
+  if (survey.status === 'draft') {
+    nextAction = <><p>설문을 발행하면 응답을 받을 수 있어요.</p>
+      <Link className="survey-button survey-button-primary" to={editPath}>편집 화면에서 발행하기</Link></>;
+  } else if (survey.status === 'closed' || closed === true) {
+    nextAction = <><p>현재 응답을 받지 않아요. 편집 화면에서 마감이나 공개 제한 상태를 확인하세요.</p>
+      <Link className="survey-button survey-button-secondary" to={editPath}>수집 상태 확인</Link></>;
+  } else if (loading) {
+    nextAction = <p role="status">응답을 받을 수 있는지 확인하고 있어요.</p>;
+  } else if (closed === false) {
+    nextAction = <SurveyShareLink surveyId={survey.id} />;
+  } else {
+    nextAction = <><p role="status">현재 수집 상태를 확인하지 못했어요.</p>
+      <button type="button" className="survey-button survey-button-secondary" onClick={retry}>수집 상태 다시 확인</button></>;
+  }
+
+  return <div className="survey-empty-state">
+    <span className="survey-empty-icon"><Icon size={25} /></span><h2>표시할 유효 응답이 없어요</h2>{nextAction}
+  </div>;
+}
+
 export function SurveyResponsesPage() {
   const { surveyId } = useParams();
   const period = useResultPeriod();
@@ -360,7 +385,7 @@ function SurveyResponses({ surveyId, period, showSpam, summarySearch, toggleSpam
       setLoading(true);
       setError('');
       const { data: surveyData, error: surveyError } = await supabase.from('surveys')
-        .select('id, title')
+        .select('id, title, status')
         .eq('id', surveyId)
         .eq('owner_id', user.id)
         .maybeSingle();
@@ -491,7 +516,7 @@ function SurveyResponses({ surveyId, period, showSpam, summarySearch, toggleSpam
         </div>
       ) : invalid ? null : cursor ? <div className="survey-empty-state"><h2>이 페이지에 표시할 응답이 없어요</h2><p>이전 페이지로 돌아가거나 목록을 새로고침해 주세요.</p></div> : start ? <FilteredResponsesEmpty onReset={() => setPreset('all')} /> : showSpam ?
         <div className="survey-empty-state"><h2>스팸으로 표시한 응답이 없어요</h2></div> :
-        <div className="survey-empty-state"><span className="survey-empty-icon"><FileText size={25} /></span><h2>표시할 응답이 없어요</h2><SurveyShareLink surveyId={surveyId} /></div>}
+        <EmptySurveyResponses survey={survey} icon={FileText} />}
       {(cursor || hasNext) && <nav className="survey-pagination" aria-label="응답 페이지">
         <span>{starts.length} 페이지</span>
         <div>
@@ -668,7 +693,7 @@ function ResultsReport({ survey, questions, analysisSettings }) {
       );
       })}
       {report && responseCount === 0 && (start ? <FilteredResponsesEmpty onReset={() => setPreset('all')} /> :
-        <div className="survey-empty-state"><span className="survey-empty-icon"><BarChart3 size={25} /></span><h2>아직 제출된 응답이 없어요</h2><p>공개 응답 링크를 공유하면 질문별 결과가 여기에 표시됩니다.</p></div>)}
+        <EmptySurveyResponses survey={survey} icon={BarChart3} />)}
       {recent.length > 0 && <div className="survey-result-time-card"><h2>최근 제출</h2>{recent.map(response => <time key={response.id} dateTime={response.submitted_at}>{dateTime.format(new Date(response.submitted_at))}</time>)}</div>}
     </section>
   );
