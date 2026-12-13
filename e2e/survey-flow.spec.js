@@ -364,10 +364,42 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
     expect(counted.data.responses).toEqual([{ count: 22 }]);
 
     await page.getByRole('link', { name: '내 설문', exact: true }).first().click();
-    await page.getByRole('button', { name: '수집 마감', exact: true }).click();
+    const search = page.getByRole('searchbox', { name: '설문 검색' });
+    const closedFilter = page.getByRole('button', { name: '수집 마감', exact: true });
+    await search.fill(title);
+    await closedFilter.click();
     const surveyRow = page.getByRole('article').filter({ hasText: title });
     await expect(surveyRow.getByText('시간 마감', { exact: true })).toBeVisible();
     await surveyRow.getByRole('link', { name: `${title} 수정` }).click();
+
+    await test.step('편집 화면에서 돌아오거나 새로고침해도 설문 목록의 검색과 필터를 복원한다', async () => {
+      await page.getByRole('link', { name: '목록으로 돌아가기' }).click();
+      await expect(search).toHaveValue(title);
+      await expect(closedFilter).toHaveAttribute('aria-pressed', 'true');
+      await page.reload();
+      await expect(search).toHaveValue(title);
+      await expect(closedFilter).toHaveAttribute('aria-pressed', 'true');
+      await expect(surveyRow).toBeVisible();
+
+      const trash = page.getByRole('link', { name: '휴지통', exact: true });
+      const back = page.getByRole('link', { name: '내 설문으로', exact: true });
+      await trash.click();
+      await expect(search).toHaveValue('');
+      await search.fill('휴지통 검색 확인');
+      await back.click();
+      await expect(search).toHaveValue(title);
+      await expect(closedFilter).toHaveAttribute('aria-pressed', 'true');
+      await trash.click();
+      await expect(search).toHaveValue('휴지통 검색 확인');
+      await back.click();
+
+      await search.fill('검색에 일치하지 않는 설문 이름');
+      await expect(page.getByRole('heading', { name: '검색 결과가 없어요' })).toBeVisible();
+      await page.getByRole('button', { name: '필터 초기화' }).click();
+      await expect(search).toHaveValue('');
+      await expect(page.getByRole('button', { name: '전체', exact: true })).toHaveAttribute('aria-pressed', 'true');
+      await surveyRow.getByRole('link', { name: `${title} 수정` }).click();
+    });
 
     await deadline.fill('');
     await save.click();
