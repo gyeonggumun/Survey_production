@@ -30,3 +30,7 @@ email_sent = 20
 
 [auth.email]
 enable_confirmations = true
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
