@@ -56,6 +56,17 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
     await page.getByRole('button', { name: '임시 저장', exact: true }).click();
     await expect(page).toHaveURL(/\/surveys\/[a-f0-9-]+\/edit$/);
     await expect(page.getByLabel('설문 제목')).toHaveValue(title);
+
+    const draftId = new URL(page.url()).pathname.split('/')[2];
+    await page.goto(`/results/${draftId}`);
+    const publishAction = page.getByRole('link', { name: '편집 화면에서 발행하기' });
+    const share = page.getByRole('complementary', { name: '설문 공개 링크' });
+    await expect(publishAction).toBeVisible();
+    await expect(share).toHaveCount(0);
+    await page.getByRole('link', { name: '개별 응답 보기' }).click();
+    await expect(publishAction).toBeVisible();
+    await expect(share).toHaveCount(0);
+    await publishAction.click();
     await page.getByRole('button', { name: '발행하기', exact: true }).click();
     await expect(page.getByRole('link', { name: '링크 열기' })).toBeVisible();
   });
@@ -63,6 +74,34 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
   const shareUrl = new URL(await page.getByRole('link', { name: '링크 열기' }).getAttribute('href'));
   expect(shareUrl.origin).toBe(baseURL);
   expect(shareUrl.pathname).toMatch(/^\/s\/[a-f0-9-]+$/);
+
+  await test.step('응답이 없을 때 수집 중인 설문만 두 결과 화면에서 링크를 안내한다', async () => {
+    const share = page.getByRole('complementary', { name: '설문 공개 링크' });
+    const publicLink = share.getByRole('link', { name: '링크 열기' });
+    await page.getByRole('link', { name: '응답 결과 보기' }).click();
+    await expect(publicLink).toHaveAttribute('href', shareUrl.href);
+    await page.getByRole('link', { name: '요약 분석' }).click();
+    await expect(publicLink).toHaveAttribute('href', shareUrl.href);
+
+    await page.getByRole('link', { name: '설문 편집', exact: true }).click();
+    const deadline = page.getByLabel('마감 시각 (한국 시간)');
+    const save = page.getByRole('button', { name: '변경 내용 저장', exact: true });
+    await deadline.fill('2000-01-01T12:00');
+    await save.click();
+    await expect(page.getByText('시간 마감', { exact: true })).toBeVisible();
+    await page.getByRole('link', { name: '응답 결과 보기' }).click();
+    const checkCollection = page.getByRole('link', { name: '수집 상태 확인', exact: true });
+    await expect(checkCollection).toBeVisible();
+    await expect(share).toHaveCount(0);
+    await page.getByRole('link', { name: '요약 분석' }).click();
+    await expect(checkCollection).toBeVisible();
+    await expect(share).toHaveCount(0);
+
+    await checkCollection.click();
+    await deadline.fill('');
+    await save.click();
+    await expect(page.getByText('수집 중', { exact: true })).toBeVisible();
+  });
 
   await test.step('휴대폰 너비에서 응답 링크를 복사하고 자동 복사가 차단되면 주소를 직접 선택한다', async () => {
     const viewport = page.viewportSize();
