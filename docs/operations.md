@@ -65,6 +65,12 @@
 - 매주: 응답 수·DB 사용량·오류 증가를 살피고 외부 공개 설문 남용 여부를 확인합니다.
 - DB 변경 전과 정해진 주기: 백업 생성·외부 보관 및 테스트 프로젝트 복원 연습을 합니다. 실제 백업 주기·담당자·보존기간은 운영자가 결정해야 합니다.
 
+### 사용량과 한도
+
+1. 운영 계정으로 로그인하고 2단계 인증을 완료한 뒤 `/admin`의 **운영 점검**에서 각 대시보드를 엽니다.
+2. Vercel에서 `survey-production`의 최근 30일 **Fast Data Transfer**와 **Function Invocations**를 전주 기록과 비교합니다. 필요하면 팀 Usage에서 현재 플랜의 사용량과 할당량을 확인합니다. [Vercel 사용량](https://vercel.com/gyeonggumuns-projects/survey-production/usage) · [Vercel 사용량 안내](https://vercel.com/docs/pricing/manage-and-optimize-usage)
+3. Supabase에서 `survey-maker`의 현재 청구 주기 **Database Size**, **Egress**, **Monthly Active Users**를 기록합니다. DB 크기의 프로젝트 한도와 전송량·인증의 조직 한도를 구분해 확인하고, 급증 시 프로젝트별 사용량을 대조합니다. [Supabase 사용량](https://supabase.com/dashboard/org/rnkukomctudmpjxbwojk/usage?projectRef=blhxyoloslthrdpiwfks) · [Supabase 사용량 안내](https://supabase.com/kb/troubleshooting/understanding-the-usage-summary-on-the-dashboard-D7Gnle)
+
 ## 응답 보관과 삭제 요청
 
 - 공개 도움말은 계정 복구, 응답 재시도, 작성자를 통한 응답 확인·삭제, 공개 설문 신고 경로를 안내합니다. [모아 설문 도움말](https://survey-production.vercel.app/help)
