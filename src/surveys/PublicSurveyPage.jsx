@@ -43,12 +43,20 @@ function PublicSurveyForm({ surveyId }) {
   const [showMissing, setShowMissing] = useState(false);
   const formHeading = useRef(null);
   const receiptHeading = useRef(null);
+  const unavailableHeading = useRef(null);
+  const focusAfterRecheck = useRef(false);
   const { total, completed, missingIds } = getRequiredProgress(questions, answers);
   const receiptState = submitted ? 'submitted' : pending ? (submitting ? 'sending' : 'pending') : null;
 
   useEffect(() => {
     if (receiptState) receiptHeading.current?.focus();
   }, [receiptState]);
+
+  useEffect(() => {
+    if (loading || !focusAfterRecheck.current) return;
+    focusAfterRecheck.current = false;
+    (formHeading.current ?? unavailableHeading.current)?.focus();
+  }, [loading]);
 
   useEffect(() => {
     // URL이 바뀌거나 화면을 벗어난 뒤 오래된 조회 결과가 반영되지 않게 합니다.
@@ -96,6 +104,7 @@ function PublicSurveyForm({ surveyId }) {
     loadSurvey().catch(() => {
       if (active) {
         setSurvey(null);
+        setClosed(false);
         setError(loadFailure);
         setLoading(false);
       }
@@ -106,6 +115,7 @@ function PublicSurveyForm({ surveyId }) {
   const reloadSurvey = () => {
     if (survey) draftBeforeReload.current = responseDraftEntries(questions, answers);
     setIssue(null);
+    setLoading(true);
     setLoadAttempt(value => value + 1);
   };
 
@@ -252,8 +262,14 @@ function PublicSurveyForm({ surveyId }) {
 
   if (closed) {
     return <main className="public-survey-shell"><section className="public-survey-card public-survey-unavailable" role="status">
-      <h1>응답 수집이 마감됐어요</h1>
-      <p>이 설문은 더 이상 응답을 받지 않아요.</p>
+      <h1 ref={unavailableHeading} tabIndex={-1}>현재 응답을 받지 않아요</h1>
+      <p>수집이 재개되면 같은 링크에서 응답할 수 있어요.</p>
+      <div className="public-retry-actions">
+        <button type="button" className="survey-button survey-button-secondary" onClick={() => {
+          focusAfterRecheck.current = true;
+          reloadSurvey();
+        }}>응답 상태 다시 확인</button>
+      </div>
     </section></main>;
   }
 
@@ -262,7 +278,7 @@ function PublicSurveyForm({ surveyId }) {
       <main className="public-survey-shell">
         <section className="public-survey-card public-survey-unavailable" role="alert">
           <span className="survey-eyebrow">SURVEY UNAVAILABLE</span>
-          <h1>설문을 열 수 없어요</h1>
+          <h1 ref={unavailableHeading} tabIndex={-1}>설문을 열 수 없어요</h1>
           <p>{error}</p>
           {error !== linkUnavailable && <div className="public-retry-actions">
             <button type="button" className="survey-button survey-button-secondary" onClick={reloadSurvey}>다시 불러오기</button>
