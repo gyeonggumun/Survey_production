@@ -61,6 +61,8 @@ export default function HelpPage() {
 
         <section aria-labelledby="creator">
           <h2 id="creator" tabIndex={-1}>설문 작성·결과</h2>
+          <p>저장 전 편집 내용은 같은 브라우저와 계정에서 해당 설문을 다시 열면 복원돼요. 처음 저장하기 전이라면 ‘새 설문 만들기’를 여세요. 현재 탭에만 저장됐다는 안내가 보이면 탭을 닫기 전에 서버에 저장하거나 편집본을 내려받으세요.</p>
+          <p>서버 저장 여부가 불확실하면 ‘내 설문’에서 저장된 내용을 먼저 확인하세요. 내려받은 JSON 파일은 제목과 질문을 확인하고 직접 옮길 수 있는 백업이에요.</p>
           <p>편집 화면의 미리보기에서 휴대폰 크기로 확인한 뒤 발행하세요. 발행 후 자동 복사가 제한되면 선택된 응답 링크 주소를 직접 복사할 수 있어요. 응답 분석에서 기간을 설정하거나 CSV를 내려받을 수 있어요.</p>
           <div className="help-links"><Link to="/surveys">내 설문 열기</Link><Link to="/results">응답 분석 열기</Link></div>
         </section>
