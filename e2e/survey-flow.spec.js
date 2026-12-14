@@ -190,7 +190,18 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
       await expect(firstAnswer).toBeChecked();
       await respondent.getByRole('button', { name: '응답 제출하기' }).click();
       await expect(respondent.getByRole('radio', { name: '첫 방문' })).toBeFocused();
+      let delayedSurvey;
+      await respondent.route('**/rest/v1/rpc/get_public_survey', route => {
+        delayedSurvey = route;
+      }, { times: 1 });
       await respondent.reload();
+      await expect.poll(() => Boolean(delayedSurvey)).toBe(true);
+      await respondent.clock.fastForward(16_000);
+      await expect(respondent.getByRole('alert')).toContainText('설문을 불러오는 데 시간이 오래 걸려요');
+      await expect(respondent.getByRole('link', { name: '서비스 상태 확인' })).toHaveAttribute('href', '/status');
+      await delayedSurvey.abort('failed').catch(() => {});
+      await respondent.getByRole('button', { name: '다시 불러오기' }).click();
+      await expect(respondent.getByRole('heading', { name: title, exact: true })).toBeFocused();
       await expect(firstAnswer).toBeChecked();
       await expect(respondent.getByText('이 탭에서 작성하던 답변을 복원했어요.')).toBeVisible();
       await respondent.getByText('첫 방문', { exact: true }).click();
