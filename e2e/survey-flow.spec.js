@@ -74,9 +74,48 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
     await expect(preview.getByRole('button', { name: '응답 제출하기' })).toBeDisabled();
     await page.getByRole('button', { name: '편집으로 돌아가기' }).click();
     await expect(page.getByLabel('설문 제목')).toHaveValue(title);
+    await test.step('저장 확인이 지연되면 새 탭에서도 편집본을 복구한다', async () => {
+      let delayed;
+      await page.route('**/rest/v1/rpc/save_survey_with_collection_limits', route => { delayed = route; }, { times: 1 });
+      await page.getByRole('button', { name: '임시 저장', exact: true }).click();
+      await expect.poll(() => Boolean(delayed)).toBe(true);
+      await page.clock.fastForward(26_000);
+      await expect(page.getByRole('alert')).toContainText('서버 저장 여부를 확인하지 못했어요');
+      await delayed.abort('failed').catch(() => {});
+      await expect(page.getByRole('link', { name: '내 편집본 내려받기' })).toBeVisible();
+      const reopened = await page.context().newPage();
+      try {
+        await reopened.goto(page.url());
+        await expect(reopened.getByText('임시 저장한 편집 내용을 복원했어요.')).toBeVisible();
+        await expect(reopened.getByLabel('설문 제목')).toHaveValue(title);
+        await expect(reopened.getByLabel('질문 내용', { exact: true }).first()).toHaveValue(prompt);
+        await expect(reopened.getByLabel('설문 설명')).toHaveValue(collectionPurpose);
+      } finally {
+        await reopened.close();
+      }
+    });
     await page.getByRole('button', { name: '임시 저장', exact: true }).click();
     await expect(page).toHaveURL(/\/surveys\/[a-f0-9-]+\/edit$/);
     await expect(page.getByLabel('설문 제목')).toHaveValue(title);
+
+    await test.step('응답 수를 조회할 수 없어도 질문 수정분을 보존하고 다시 복원한다', async () => {
+      const question = page.getByLabel('질문 내용', { exact: true }).first();
+      const edited = '복구할 질문';
+      await question.fill(edited);
+      await expect(page.getByText(/이 브라우저에 자동 임시 저장됨/)).toBeVisible();
+      await page.route('**/rest/v1/responses?*', route => route.fulfill({ status: 403 }), { times: 1 });
+      await page.reload();
+      await expect(page.getByRole('alert')).toContainText('편집본 복원을 보류했어요');
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        page.getByRole('link', { name: '내 편집본 내려받기' }).click(),
+      ]);
+      const backup = JSON.parse(await readFile(await download.path(), 'utf8'));
+      expect(backup.questions[0].prompt).toBe(edited);
+      await page.getByRole('button', { name: '다시 불러오기' }).click();
+      await expect(question).toHaveValue(edited);
+      await question.fill(prompt);
+    });
 
     const draftId = new URL(page.url()).pathname.split('/')[2];
     await page.goto(`/results/${draftId}`);
