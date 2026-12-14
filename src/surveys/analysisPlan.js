@@ -15,9 +15,11 @@ export function readPlan(owner, survey) {
   }
 }
 
-export async function loadAnalysisPlan(client, owner, survey) {
-  const { data, error } = await client.from('survey_analysis_plans')
-    .select('basis_question_id, target_question_id').eq('survey_id', survey).maybeSingle();
+export async function loadAnalysisPlan(client, owner, survey, signal) {
+  const query = client.from('survey_analysis_plans')
+    .select('basis_question_id, target_question_id').eq('survey_id', survey);
+  if (signal) query.abortSignal(signal);
+  const { data, error } = await query.maybeSingle();
   if (error) throw error;
   if (!data) return readPlan(owner, survey);
   return data.basis_question_id

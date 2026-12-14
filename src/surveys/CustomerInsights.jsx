@@ -71,7 +71,7 @@ export default function CustomerInsights({ questions, report, scope, plan, surve
   const basis = choices.find(question => question.id === basisId) ?? choices[0];
   const targets = questions.filter(question => question.id !== basis?.id);
   const target = targets.find(question => question.id === targetId) ?? targets[0];
-  const { data, loading, failed, retry } = useResultRpc('get_survey_group_summary',
+  const { data, loading, failed, timeoutMessage, retry } = useResultRpc('get_survey_group_summary',
     report?.count && basis && target ? { ...scope, p_basis_id: basis.id, p_target_id: target.id } : null);
   if (!report?.count) return null;
 
@@ -109,7 +109,7 @@ export default function CustomerInsights({ questions, report, scope, plan, surve
           </div>
           {basis.type === 'multiple' && <p>여러 분야를 선택한 응답자는 선택한 그룹마다 포함됩니다.</p>}
           {loading && <p role="status">분야별 결과를 불러오고 있어요…</p>}
-          {failed && <div role="alert">분야별 결과를 불러오지 못했어요. <button className="survey-button survey-button-secondary" type="button" onClick={retry}>다시 불러오기</button></div>}
+          {failed && <div role="alert">{timeoutMessage || '분야별 결과를 불러오지 못했어요.'} <button className="survey-button survey-button-secondary" type="button" onClick={retry}>다시 불러오기</button></div>}
           {data && !failed && <>
             <GroupResults rows={rows} target={target} basisId={basis.id} scope={scope} />
             <ResultCsvButton key={JSON.stringify([scope, basis.id, target.id])} onDownload={downloadComparison}>그룹 비교표 CSV 내려받기</ResultCsvButton>

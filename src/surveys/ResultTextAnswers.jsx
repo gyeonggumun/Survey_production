@@ -16,12 +16,12 @@ export default function ResultTextAnswers({ label, scope, questionId, basisId = 
 function AnswerPage({ args, total }) {
   const [page, setPage] = useState(0);
   const pages = Math.ceil(total / TEXT_ANSWERS_PER_PAGE);
-  const { data = [], loading, failed, retry } = useResultRpc('get_survey_text_answers',
+  const { data = [], loading, failed, timeoutMessage, retry } = useResultRpc('get_survey_text_answers',
     { ...args, p_offset: page * TEXT_ANSWERS_PER_PAGE });
 
   return <>
     {loading && <p role="status">의견을 불러오고 있어요…</p>}
-    {failed && <div role="alert">의견을 불러오지 못했어요. <button className="survey-button survey-button-secondary" type="button" onClick={retry}>다시 불러오기</button></div>}
+    {failed && <div role="alert">{timeoutMessage || '의견을 불러오지 못했어요.'} <button className="survey-button survey-button-secondary" type="button" onClick={retry}>다시 불러오기</button></div>}
     {!loading && !failed && <div className="survey-result-text-list">
       {data.length ? data.map(answer => (
         <blockquote key={answer.id}>
