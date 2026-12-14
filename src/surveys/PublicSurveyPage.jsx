@@ -12,6 +12,7 @@ import SurveyReportForm from './SurveyReportForm.jsx';
 import './surveys.css';
 import './public-survey.css';
 
+const surveyLoadTimeoutMs = 15_000;
 const submissionTimeoutMs = 25_000;
 
 async function isCollectionClosed(surveyId, signal) {
@@ -60,20 +61,30 @@ function PublicSurveyForm({ surveyId }) {
   }, [loading]);
 
   useEffect(() => {
-    // URL이 바뀌거나 화면을 벗어난 뒤 오래된 조회 결과가 반영되지 않게 합니다.
-    let active = true;
+    const controller = new AbortController();
+    function failLoad(message) {
+      setSurvey(null);
+      setQuestions([]);
+      setClosed(false);
+      setError(message);
+      setLoading(false);
+    }
+    const timeout = window.setTimeout(() => {
+      controller.abort();
+      failLoad('설문을 불러오는 데 시간이 오래 걸려요. 인터넷 연결을 확인한 뒤 다시 불러와 주세요.');
+    }, surveyLoadTimeoutMs);
 
     async function loadSurvey() {
       if (!supabase) {
-        setError('지금은 설문을 열 수 없어요. 잠시 후 다시 열어 주세요.');
-        setLoading(false);
+        failLoad('지금은 설문을 열 수 없어요. 잠시 후 다시 열어 주세요.');
         return;
       }
 
       setLoading(true);
       setError('');
-      const { data, error: surveyError } = await supabase.rpc('get_public_survey', { p_survey_id: surveyId });
-      if (!active) return;
+      const { data, error: surveyError } = await supabase.rpc('get_public_survey', { p_survey_id: surveyId })
+        .abortSignal(controller.signal);
+      if (controller.signal.aborted) return;
       setClosed(data?.state === 'closed');
       if (surveyError || data?.state !== 'open') {
         setError(surveyError && surveyError.code !== '22P02' ? loadFailure : linkUnavailable);
@@ -103,17 +114,16 @@ function PublicSurveyForm({ surveyId }) {
     }
 
     loadSurvey().catch(() => {
-      if (active) {
-        setSurvey(null);
-        setClosed(false);
-        setError(loadFailure);
-        setLoading(false);
-      }
-    });
-    return () => { active = false; };
+      if (!controller.signal.aborted) failLoad(loadFailure);
+    }).finally(() => window.clearTimeout(timeout));
+    return () => {
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
   }, [surveyId, loadAttempt]);
 
   const reloadSurvey = () => {
+    focusAfterRecheck.current = true;
     if (survey) draftBeforeReload.current = responseDraftEntries(questions, answers);
     setIssue(null);
     setLoading(true);
@@ -266,10 +276,7 @@ function PublicSurveyForm({ surveyId }) {
       <h1 ref={unavailableHeading} tabIndex={-1}>현재 응답을 받지 않아요</h1>
       <p>수집이 재개되면 같은 링크에서 응답할 수 있어요.</p>
       <div className="public-retry-actions">
-        <button type="button" className="survey-button survey-button-secondary" onClick={() => {
-          focusAfterRecheck.current = true;
-          reloadSurvey();
-        }}>응답 상태 다시 확인</button>
+        <button type="button" className="survey-button survey-button-secondary" onClick={reloadSurvey}>응답 상태 다시 확인</button>
       </div>
     </section></main>;
   }
