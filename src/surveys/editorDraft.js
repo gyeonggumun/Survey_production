@@ -22,19 +22,40 @@ function readFrom(storage, key) {
 }
 
 export function readEditorDraft(key) {
-  return readFrom('sessionStorage', key) ?? readFrom('localStorage', key);
+  const tab = readFrom('sessionStorage', key);
+  const browser = readFrom('localStorage', key);
+  const record = tab ?? browser;
+  if (!record) return null;
+  return { ...record, storage: record.snapshot === browser?.snapshot ? 'browser' : 'tab' };
 }
 
 export function storeEditorDraft(key, record) {
   const value = JSON.stringify(record);
-  let stored = false;
-  for (const storage of ['sessionStorage', 'localStorage']) {
-    try {
-      globalThis[storage].setItem(key, value);
-      stored = true;
-    } catch { /* Use the other storage when available. */ }
+  let tab = false;
+  try {
+    sessionStorage.setItem(key, value);
+    tab = true;
+  } catch { /* 브라우저 저장소에도 저장을 시도합니다. */ }
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    return tab ? 'tab' : null;
   }
-  return stored;
+  if (!tab) {
+    // 용량 부족 등으로 갱신하지 못한 탭의 이전 버전이 최신본을 가리지 않게 합니다.
+    try { sessionStorage.removeItem(key); } catch { /* 탭 저장소 접근 제한 */ }
+  }
+  return 'browser';
+}
+
+export function hasLockedQuestionChanges(current, draft) {
+  if (current.length !== draft.length) return true;
+  const byId = new Map(current.map(question => [question.id, question]));
+  return draft.some(question => {
+    const original = byId.get(question.id);
+    return !original || original.type !== question.type || original.prompt !== question.prompt ||
+      original.required !== question.required || JSON.stringify(original.options) !== JSON.stringify(question.options);
+  });
 }
 
 export function clearEditorDraft(key, snapshot) {
