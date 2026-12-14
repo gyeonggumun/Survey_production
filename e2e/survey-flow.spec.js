@@ -4,6 +4,17 @@ import { createClient } from '@supabase/supabase-js';
 import { expect, test } from '@playwright/test';
 import { readLocalAuthLink } from './local-auth-mail.js';
 
+async function delayResultQuery(page, path, action) {
+  let delayed;
+  await page.route(path, route => { delayed = route; }, { times: 1 });
+  await action();
+  await expect.poll(() => Boolean(delayed)).toBe(true);
+  await page.clock.fastForward(16_000);
+  await expect(page.getByRole('alert').filter({ hasText: '조회 시간이 길어지고 있어요' })).toBeVisible();
+  await delayed.abort('failed').catch(() => {});
+  return delayed.request();
+}
+
 test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에 반영된다', async ({ page, browser, baseURL, request }) => {
   const testId = randomUUID();
   const email = `survey-${testId}@example.com`;
@@ -23,6 +34,7 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
   expect((await client.auth.signInWithPassword({ email, password })).error).toBeNull();
 
   await test.step('작성자가 로그인해 설문을 저장하고 발행한다', async () => {
+    await page.clock.install();
     await page.goto('/auth');
     await page.getByLabel('이메일', { exact: true }).fill(email);
     await page.getByLabel('비밀번호', { exact: true }).fill(password);
@@ -304,6 +316,7 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
     const mobile = await browser.newContext({ viewport: { width: 390, height: 844 } });
     try {
       const results = await mobile.newPage();
+      await results.clock.install();
       await results.goto('/auth');
       await results.getByLabel('이메일', { exact: true }).fill(email);
       await results.getByLabel('비밀번호', { exact: true }).fill(password);
@@ -314,6 +327,15 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
         .locator('option:checked')).toHaveText('방문 유형은 무엇인가요?');
       await expect(results.getByRole('combobox', { name: '비교할 질문' })
         .locator('option:checked')).toHaveText('이번 방문에 얼마나 만족하셨나요?');
+
+      const period = results.getByRole('combobox', { name: '분석 기간' });
+      const path = '**/rest/v1/rpc/get_survey_result_summary';
+      const delayed = await delayResultQuery(results, path, () => period.selectOption('week'));
+      const retry = results.waitForRequest(path);
+      await results.getByRole('button', { name: '다시 불러오기', exact: true }).click();
+      expect((await retry).postDataJSON()).toEqual(delayed.postDataJSON());
+      await expect(period).toHaveValue('week');
+      await expect(results.getByRole('region', { name: '응답 기간 필터' }).getByRole('status')).toContainText('응답 1건');
     } finally {
       await mobile.close();
     }
@@ -346,8 +368,11 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
     }
     const first = await loadRows(() => page.getByRole('link', { name: '개별 응답 보기' }).click());
     expect(first).toHaveLength(21);
+    const nextPage = page.getByRole('button', { name: '다음', exact: true });
+    await expect(nextPage).toBeVisible();
     const newest = await addResponse();
-    expect(await loadRows(() => page.getByRole('button', { name: '다음', exact: true }).click())).toEqual([first.at(-1)]);
+    await delayResultQuery(page, '**/rest/v1/answers?*', () => nextPage.click());
+    expect(await loadRows(() => page.getByRole('button', { name: '다시 불러오기', exact: true }).click())).toEqual([first.at(-1)]);
     expect(await loadRows(() => page.getByRole('button', { name: '이전', exact: true }).click())).toEqual(first);
     const refreshed = await loadRows(() => page.getByRole('button', { name: '목록 새로고침' }).click());
     expect(refreshed[0]).toBe(newest);
