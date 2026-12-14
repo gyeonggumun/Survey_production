@@ -155,18 +155,18 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
       const respondent = await guest.newPage();
       await respondent.clock.install();
       const calls = [];
-      const workspaceRequests = [];
+      const otherPageRequests = [];
       respondent.on('request', request => {
         const path = new URL(request.url()).pathname;
-        if (/\/assets\/(?:App|SurveyFlow|OperationsPage)-[^/]+\.js$/.test(path)) workspaceRequests.push(path);
+        if (/\/assets\/(?:App|SurveyFlow|OperationsPage|AuthPage|WelcomePages|HelpPage|ServiceStatusPage)-[^/]+\.js$/.test(path)) {
+          otherPageRequests.push(path);
+        }
       });
       respondent.on('response', response => {
         const url = new URL(response.url());
         if (url.pathname.startsWith('/rest/v1/')) calls.push(`${url.pathname} ${response.status()}`);
       });
       respondent.on('pageerror', error => calls.push(error.message));
-      await respondent.goto('/response-data');
-      await expect(respondent.getByRole('heading', { name: '응답 데이터 안내' })).toBeVisible();
       await respondent.goto(shareUrl.href);
       try {
         await expect(respondent.getByRole('heading', { name: title, exact: true })).toBeVisible();
@@ -176,7 +176,6 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
       }
       await expect(respondent.getByRole('article')).toHaveCSS('padding-left', '16px');
       expect(await respondent.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-      expect(workspaceRequests).toEqual([]);
       await expect(respondent.getByText(collectionPurpose, { exact: true })).toBeVisible();
       await expect(respondent.getByRole('link', { name: '응답 데이터 안내 (새 탭)' })).toHaveAttribute('href', '/response-data');
       await respondent.getByText('이 설문 신고하기', { exact: true }).click();
@@ -235,6 +234,11 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
       expect(attempts[2].p_submission_key).not.toBe(attempts[1].p_submission_key);
       expect(attempts[2].p_answers).toEqual(attempts[1].p_answers.map(answer =>
         answer.value === '첫 방문' ? { ...answer, value: '재방문' } : answer));
+      expect(otherPageRequests).toEqual([]);
+
+      await respondent.goto('/response-data');
+      await expect(respondent.getByRole('heading', { name: '응답 데이터 안내' })).toBeVisible();
+      expect(otherPageRequests).toContainEqual(expect.stringMatching(/\/assets\/WelcomePages-[^/]+\.js$/));
     } finally {
       releaseFirstRequest();
       await guest.close();
