@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { checkRunsUrl, checksUrl, unavailableStatus } from '../lib/serviceStatus.js';
+import './welcome.css';
 
 const messages = {
   passed: '최근 자동 점검 통과',

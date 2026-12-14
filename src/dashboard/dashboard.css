@@ -3,6 +3,13 @@
 .dashboard-retry { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; min-height: 32px; padding: 0 9px; border: 1px solid #e7eae7; border-radius: 7px; background: #fff; color: #63776b; cursor: pointer; font-size: 9px; font-weight: 700; }
 .dashboard-retry:hover { border-color: #cfe3d5; background: #f8fbf9; color: #267d68; }
 .dashboard-list-message { display: grid; min-height: 150px; place-items: center; padding: 20px; color: #8e9c93; font-size: 10px; text-align: center; }
+.account-copy strong { max-width: 148px; }
+.account-signout-error { color: #b45852 !important; }
+.account-logout { flex: 0 0 32px; width: 32px; height: 32px; border-color: #edf1ee; background: #fff; }
+.account-logout:disabled,
+.topbar-logout:disabled { cursor: wait; opacity: .55; }
+.topbar-logout { width: 34px; height: 34px; border-color: #edf1ee; background: #fff; color: #75847f; }
+.topbar-logout:hover { border-color: #eadfd8; background: #fff8f4; color: #a87553; }
 @media (max-width: 560px) {
   .dashboard-retry { gap: 4px; min-height: 29px; padding: 0 7px; font-size: 8px; }
   .preview-notice { flex-wrap: wrap; }

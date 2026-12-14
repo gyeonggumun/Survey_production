@@ -31,6 +31,14 @@ a { color: inherit; text-decoration: none; }
 button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid rgba(22, 138, 116, 0.3); outline-offset: 3px; }
 ::selection { background: #d5eee5; color: #154b40; }
 
+.auth-loading-screen { display: flex; min-height: 100vh; flex-direction: column; align-items: center; justify-content: center; gap: 9px; background: #f4f8f5; color: #87948b; font-size: 10px; }
+.auth-loading-screen > strong { margin-top: 7px; color: #486356; font-size: 12px; }
+.auth-loading-mark { display: inline-flex; height: 36px; align-items: flex-end; gap: 3px; padding: 9px 11px; border-radius: 12px; background: linear-gradient(145deg, #2ca486, #147d68); box-shadow: 0 5px 12px rgba(21, 134, 111, .18); }
+.auth-loading-mark span { display: block; width: 4px; border-radius: 5px; background: #fff; }
+.auth-loading-mark span:nth-child(1) { height: 8px; opacity: .8; }
+.auth-loading-mark span:nth-child(2) { height: 14px; }
+.auth-loading-mark span:nth-child(3) { height: 10px; opacity: .9; }
+
 .app-frame { min-height: 100vh; }
 .sidebar {
   position: fixed;

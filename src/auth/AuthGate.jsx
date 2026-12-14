@@ -1,18 +1,20 @@
-import { lazy, Suspense } from 'react';
+import { lazy } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import PublicSurveyPage from '../surveys/PublicSurveyPage.jsx';
 import { useAuth } from './AuthContext.jsx';
-import AuthPage from './AuthPage.jsx';
 import { getSafeReturnPath } from './authRedirect.js';
-import { DemoPage, ResponseDataPage, WelcomePage } from '../landing/WelcomePages.jsx';
-import ServiceStatusPage from '../landing/ServiceStatusPage.jsx';
-import HelpPage from '../landing/HelpPage.jsx';
 
+const AuthPage = lazy(() => import('./AuthPage.jsx'));
+const WelcomePage = lazy(() => import('../landing/WelcomePages.jsx').then(({ WelcomePage }) => ({ default: WelcomePage })));
+const DemoPage = lazy(() => import('../landing/WelcomePages.jsx').then(({ DemoPage }) => ({ default: DemoPage })));
+const ResponseDataPage = lazy(() => import('../landing/WelcomePages.jsx').then(({ ResponseDataPage }) => ({ default: ResponseDataPage })));
+const ServiceStatusPage = lazy(() => import('../landing/ServiceStatusPage.jsx'));
+const HelpPage = lazy(() => import('../landing/HelpPage.jsx'));
 const Workspace = lazy(() => import('../App.jsx'));
 const SurveyFlow = lazy(() => import('../surveys/SurveyFlow.jsx'));
 const OperationsPage = lazy(() => import('./OperationsPage.jsx'));
 
-function LoadingScreen({ message = '계정 정보를 확인하고 있어요' }) {
+export function LoadingScreen({ message = '화면을 불러오고 있어요' }) {
   return (
     <main className="auth-loading-screen" role="status" aria-live="polite">
       <span className="auth-loading-mark" aria-hidden="true">
@@ -47,7 +49,7 @@ export default function AuthGate() {
   if (location.pathname === '/status' || location.pathname === '/status/') return <ServiceStatusPage />;
   if (location.pathname === '/help' || location.pathname === '/help/') return <HelpPage />;
 
-  if (isLoading) return <LoadingScreen />;
+  if (isLoading) return <LoadingScreen message="계정 정보를 확인하고 있어요" />;
 
   // 비밀번호 복구 링크는 세션이 생성된 뒤에도 재설정 화면에 남아야 합니다.
   if (location.pathname === '/reset-password') return <AuthPage key="reset-password" />;
@@ -65,7 +67,5 @@ export default function AuthGate() {
 
   const Page = location.pathname === '/admin' ? OperationsPage :
     /^\/(?:surveys|results)(?:\/|$)/.test(location.pathname) ? SurveyFlow : Workspace;
-  return <Suspense fallback={<LoadingScreen message="화면을 불러오고 있어요" />}>
-    <Page key={user.id} />
-  </Suspense>;
+  return <Page key={user.id} />;
 }

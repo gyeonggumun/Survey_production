@@ -118,24 +118,6 @@
 .auth-content-footer { margin: 18px 0 0; color: #a5afa9; font-size: 9px; }
 .auth-content-footer > span { padding: 0 3px; color: #c6cfca; }
 
-.auth-loading-screen { display: flex; min-height: 100vh; flex-direction: column; align-items: center; justify-content: center; gap: 9px; background: #f4f8f5; color: #87948b; font-size: 10px; }
-.auth-loading-screen > strong { margin-top: 7px; color: #486356; font-size: 12px; }
-.auth-loading-mark { display: inline-flex; height: 36px; align-items: flex-end; gap: 3px; padding: 9px 11px; border-radius: 12px; background: linear-gradient(145deg, #2ca486, #147d68); box-shadow: 0 5px 12px rgba(21, 134, 111, .18); }
-.auth-loading-mark span { display: block; width: 4px; border-radius: 5px; background: #fff; }
-.auth-loading-mark span:nth-child(1) { height: 8px; opacity: .8; }
-.auth-loading-mark span:nth-child(2) { height: 14px; }
-.auth-loading-mark span:nth-child(3) { height: 10px; opacity: .9; }
-
-/* Authenticated account controls rendered in the existing workspace shell. */
-.account-copy { min-width: 0; }
-.account-copy strong { max-width: 148px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.account-signout-error { color: #b45852 !important; }
-.account-logout { flex: 0 0 32px; width: 32px; height: 32px; border-color: #edf1ee; background: #fff; }
-.account-logout:disabled,
-.topbar-logout:disabled { cursor: wait; opacity: .55; }
-.topbar-logout { width: 34px; height: 34px; border-color: #edf1ee; background: #fff; color: #75847f; }
-.topbar-logout:hover { border-color: #eadfd8; background: #fff8f4; color: #a87553; }
-
 @media (max-width: 850px) {
   .auth-page { padding: 18px; }
   .auth-layout { min-height: 620px; grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr); }
