@@ -116,6 +116,7 @@
 .survey-question-topline { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
 .survey-question-number { color: #658b72; font-size: 9px; font-weight: 800; letter-spacing: .3px; }
 .survey-question-tools { display: flex; align-items: center; gap: 2px; }
+.survey-question-tools .survey-duplicate { display: inline-flex; align-items: center; justify-content: center; gap: 5px; width: auto; min-width: 44px; padding: 0 8px; font-size: 12px; font-weight: 650; color: #246a55; }
 .survey-arrow-up { transform: rotate(180deg); }
 .survey-question-settings { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: 13px; }
 .survey-select-label { display: grid; gap: 6px; color: #718278; font-size: 9px; font-weight: 700; }
@@ -232,6 +233,8 @@
   .survey-editor-actions .survey-button { min-height: 37px; padding: 0 9px; font-size: 9px; }
   .survey-editor-card { padding: 15px 13px; }
   .survey-question-card { padding: 14px 12px; }
+  .survey-question-tools .survey-icon-action { width: 44px; height: 44px; }
+  .survey-duplicate span { display: none; }
   .survey-questions-heading { align-items: flex-start; }
   .survey-questions-heading .survey-button { min-height: 35px; padding: 0 8px; font-size: 9px; }
   .survey-card-heading, .survey-questions-heading > div { gap: 8px; }
