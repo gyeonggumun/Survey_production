@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clearEditorDraft, editorDraftKey, hasLockedQuestionChanges, readEditorDraft, storeEditorDraft } from './editorDraft.js';
+import { clearEditorDraft, editorDraftKey, hasLockedQuestionChanges, readEditorBackup, readEditorDraft, storeEditorDraft } from './editorDraft.js';
 import { restoreResponseDraft, saveResponseDraft } from './responseDraft.js';
 import { readPendingSubmission, storePendingSubmission } from './pendingSubmission.js';
 
@@ -27,6 +27,38 @@ test('미확인 제출은 설문별로 같은 키와 원래 답변을 복구하�
   assert.equal(readPendingSubmission('second'), null);
   storePendingSubmission('first', null);
   assert.equal(readPendingSubmission('first'), null);
+});
+
+const backup = {
+  title: '방문 조사', description: '안내',
+  questions: [
+    { id: 'a', type: 'multiple', prompt: '방문 목적', required: true, options: ['식사', '쇼핑'] },
+    { id: 'b', type: 'text', prompt: '', required: false, options: [] },
+  ],
+  plan: { basisId: 'a', targetId: 'b' },
+  limits: { closesAt: '2027-01-02T15:30', maximum: '500' },
+};
+
+test('백업을 새 질문 ID로 복원하고 비교 설정과 수집 조건만 이어받는다', async () => {
+  const file = new File([JSON.stringify({ ...backup, id: 'old', status: 'published', responses: ['제외'] })], '백업.json');
+  let next = 0;
+  const restored = await readEditorBackup(file, () => String(++next));
+  assert.deepEqual(restored, {
+    ...backup, questions: backup.questions.map((item, index) => ({ ...item, id: String(index + 1) })),
+    plan: { basisId: '1', targetId: '2' },
+  });
+});
+
+test('손상되거나 너무 큰 파일, 잘못 연결된 질문과 수집 조건은 복원하지 않는다', async () => {
+  const restore = value => readEditorBackup(new File([JSON.stringify({ ...backup, ...value })], '편집본.json'), () => 'new');
+  await assert.rejects(readEditorBackup(new File(['{'], '편집본.json')), /JSON 형식/);
+  await assert.rejects(readEditorBackup({ name: '편집본.json', size: 2097153 }), /2MB/);
+  await assert.rejects(restore({ questions: [backup.questions[0], backup.questions[0]] }), /2번 질문/);
+  await assert.rejects(restore({ questions: Array(101).fill(backup.questions[0]) }), /100개/);
+  await assert.rejects(restore({ questions: [{ ...backup.questions[0], options: [false] }] }), /질문 형식/);
+  await assert.rejects(restore({ plan: { basisId: 'a', targetId: 'missing' } }), /비교 설정/);
+  await assert.rejects(restore({ limits: { closesAt: '2027-02-29T00:00' } }), /마감 시각/);
+  await assert.rejects(restore({ limits: { maximum: '1000001' } }), /최대 응답/);
 });
 
 test('편집 초안은 계정과 설문별로 복구하고 저장한 버전만 지운다', t => {

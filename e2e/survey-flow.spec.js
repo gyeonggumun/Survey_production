@@ -110,11 +110,45 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
         page.waitForEvent('download'),
         page.getByRole('link', { name: '내 편집본 내려받기' }).click(),
       ]);
-      const backup = JSON.parse(await readFile(await download.path(), 'utf8'));
+      const buffer = await readFile(await download.path());
+      const backup = JSON.parse(buffer.toString('utf8'));
       expect(backup.questions[0].prompt).toBe(edited);
       await page.getByRole('button', { name: '다시 불러오기' }).click();
       await expect(question).toHaveValue(edited);
       await question.fill(prompt);
+
+      await test.step('내려받은 편집본을 원본과 독립된 새 설문으로 저장한다', async () => {
+        const copy = await page.context().newPage();
+        try {
+          await copy.goto('/surveys/new');
+          await copy.getByText('JSON 백업에서 복원', { exact: true }).click();
+          const input = copy.getByLabel('편집본 선택');
+          const file = { name: download.suggestedFilename(), mimeType: 'application/json', buffer };
+          await input.setInputFiles({ ...file, buffer: Buffer.from('{}') });
+          await expect(copy.getByRole('alert')).toContainText('질문 형식');
+          await input.setInputFiles(file);
+          await expect(copy.getByRole('status').filter({ hasText: '비교 설정 포함' })).toContainText(title);
+          const copyTitle = copy.getByLabel('설문 제목');
+          await expect(copyTitle).toHaveValue('');
+          await copy.getByRole('button', { name: '새 설문으로 복원' }).click();
+          await expect(copyTitle).toHaveValue(title);
+          await expect(input).toHaveCount(0);
+          const copyQuestion = copy.getByLabel('질문 내용', { exact: true }).first();
+          await expect(copyQuestion).toHaveValue(edited);
+          await expect(copyQuestion).not.toHaveAttribute('id', 'question-' + backup.questions[0].id);
+          await copyTitle.fill('백업 복원 ' + testId.slice(0, 8));
+          await copy.getByRole('button', { name: '임시 저장', exact: true }).click();
+          await expect(copy).toHaveURL(/\/surveys\/[a-f0-9-]+\/edit$/);
+          expect(copy.url()).not.toBe(page.url());
+          await copy.reload();
+          await expect(copyQuestion).toHaveValue(edited);
+          await expect(copy.getByRole('combobox', { name: '그룹을 나눌 질문' }).locator('option:checked'))
+            .toHaveText('방문 유형은 무엇인가요?');
+          await expect(question).toHaveValue(prompt);
+        } finally {
+          await copy.close();
+        }
+      });
     });
 
     const draftId = new URL(page.url()).pathname.split('/')[2];
