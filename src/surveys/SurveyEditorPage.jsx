@@ -9,7 +9,7 @@ import SurveyShareLink from './SurveyShareLink.jsx';
 import SurveyLivePreview from './SurveyLivePreview.jsx';
 import AnalysisPlanner from './AnalysisPlanner.jsx';
 import { loadAnalysisPlan, resolvePlan } from './analysisPlan.js';
-import { clearEditorDraft, editorDraftKey, hasLockedQuestionChanges, readEditorDraft, storeEditorDraft } from './editorDraft.js';
+import { clearEditorDraft, editorDraftKey, hasLockedQuestionChanges, readEditorBackup, readEditorDraft, storeEditorDraft } from './editorDraft.js';
 import './surveys.css';
 
 import { collectionLabels, collectionStatus } from './surveyStatus.js';
@@ -40,6 +40,53 @@ function Notice({ children, tone = 'error' }) {
 function DraftDownload({ snapshot }) {
   return <a className="survey-button survey-button-secondary" download="설문-편집본.json"
     href={`data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(JSON.parse(snapshot), null, 2))}`}>내 편집본 내려받기</a>;
+}
+
+function DraftImport({ draftKey, onRestore }) {
+  const [backup, setBackup] = useState(null);
+  const [reading, setReading] = useState(false);
+  const [error, setError] = useState('');
+
+  async function selectFile(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    event.target.value = '';
+    setBackup(null);
+    setError('');
+    setReading(true);
+    try {
+      setBackup(await readEditorBackup(file, createId));
+    } catch (cause) {
+      setError(cause.message);
+    } finally {
+      setReading(false);
+    }
+  }
+
+  function restore() {
+    if (readEditorDraft(draftKey)) {
+      setError('작성 중인 새 설문이 있어요. 새로고침해 기존 편집본을 먼저 확인해 주세요.');
+      return;
+    }
+    onRestore(backup);
+  }
+
+  return <details className="survey-backup">
+    <summary>JSON 백업에서 복원</summary>
+    <p>이 기기에서 파일을 확인한 뒤 새 설문으로 가져옵니다. 원본 설문과 응답은 그대로 유지돼요.</p>
+    <label>편집본 선택 (JSON, 최대 2MB)
+      <input type="file" accept=".json,application/json" disabled={reading} onChange={selectFile} />
+    </label>
+    {reading && <p role="status">백업을 확인하고 있어요…</p>}
+    {error && <Notice>{error}</Notice>}
+    {backup && <div>
+      <p role="status"><strong>{backup.title || '제목 없는 설문'}</strong> · 질문 {backup.questions.length}개
+        {backup.plan && ' · 비교 설정 포함'}{backup.limits.closesAt && ` · 마감 ${backup.limits.closesAt.replace('T', ' ')} (한국 시간)`}
+        {backup.limits.maximum && ` · 최대 ${backup.limits.maximum}건`}</p>
+      <button type="button" className="survey-button survey-button-primary" onClick={restore}>새 설문으로 복원</button>
+      <button type="button" className="survey-button survey-button-secondary" onClick={() => { setBackup(null); setError(''); }}>취소</button>
+    </div>}
+  </details>;
 }
 
 export default function SurveyEditorPage() {
@@ -374,6 +421,13 @@ export default function SurveyEditorPage() {
         </div>
       </div>
       {pageError && <Notice>{pageError}</Notice>}{feedback && <Notice tone="success">{feedback}</Notice>}
+      {!routeSurveyId && !previewMode && !hasUnsavedChanges && !isBusy && !conflict &&
+        <DraftImport draftKey={key} onRestore={draft => {
+          applySnapshot(draft);
+          setPageError('');
+          setFeedback('백업을 새 설문으로 복원했어요. 내용과 수집 설정을 확인한 뒤 저장해 주세요.');
+          document.getElementById('survey-title')?.focus();
+        }} />}
       {conflict && <Notice>
         설문이 변경되거나 응답이 접수되어 저장을 중단했어요. 최신본을 불러오기 전에 이 탭의 편집본을 내려받을 수 있어요.
         <div className="survey-editor-actions">
@@ -391,13 +445,14 @@ export default function SurveyEditorPage() {
         {!draftStorage ? '임시 저장에 실패했어요. 나가기 전에 서버에 저장하거나 편집본을 내려받으세요.' :
           draftStorage === 'tab' ? '현재 탭에만 임시 저장했어요. 탭을 닫기 전에 서버에 저장하거나 편집본을 내려받으세요.' :
           localSaveTime ? `이 브라우저에 자동 임시 저장됨 · ${new Date(localSaveTime).toLocaleString('ko-KR')}. 서버에 반영하려면 변경 내용을 저장해 주세요.` : '임시 저장 중…'}
-        {(!draftStorage || draftStorage === 'tab' || pageError) && <DraftDownload snapshot={snapshot} />}
+        <DraftDownload snapshot={snapshot} />
         {pageError && !routeSurveyId && <Link className="survey-button survey-button-secondary" to="/surveys" target="_blank" rel="noopener noreferrer">내 설문 확인 (새 탭)</Link>}
         {' '}<button className="survey-button survey-button-secondary" type="button" disabled={isBusy} onClick={() => {
           if (window.confirm('편집 중인 변경사항을 버릴까요?')) { applySnapshot(JSON.parse(savedDraft)); setFeedback(''); }
         }}>변경사항 버리기</button>
       </div>}
-      {!hasUnsavedChanges && serverSaveTime && <Notice tone="info">마지막 서버 저장 · {new Date(serverSaveTime).toLocaleString('ko-KR')}</Notice>}
+      {!hasUnsavedChanges && serverSaveTime && <Notice tone="info">마지막 서버 저장 · {new Date(serverSaveTime).toLocaleString('ko-KR')}
+        {!conflict && <DraftDownload snapshot={snapshot} />}</Notice>}
       {questionsLocked && <Notice tone="info">{responseCount === null ? '응답 여부를 확인할 수 없어' : `응답 ${responseCount}건이 있어`} 질문 내용·유형·선택지와 필수 설정은 변경할 수 없어요. 질문 순서와 설문 제목·설명은 수정할 수 있습니다.</Notice>}
       {status === 'published' && <Notice tone="info">링크를 가진 사람은 로그인 없이 제목, 설명, 질문을 볼 수 있어요. 공개해도 되는 내용인지 확인한 뒤 링크를 공유하세요.</Notice>}
       {status === 'closed' && <Notice tone="info">수동으로 마감했어요. 같은 링크로 다시 받으려면 마감 시각과 응답 한도를 확인한 뒤 ‘응답 수집 재개’를 눌러 주세요.</Notice>}

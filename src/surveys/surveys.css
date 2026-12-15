@@ -79,6 +79,13 @@
 .survey-privacy-note { display: flex; align-items: center; gap: 7px; margin: 14px 2px 0; color: #98a49c; font-size: 9px; }
 .survey-privacy-note svg { flex: 0 0 auto; }
 .survey-editor-heading { align-items: center; }
+.survey-backup { margin-bottom: 16px; padding: 0 16px; border: 1px solid #dcebe6; border-radius: 12px; background: #f7fbf9; color: #34594b; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.survey-backup summary { padding: 12px 0; cursor: pointer; font-weight: 650; }
+.survey-backup p { margin: 0 0 12px; }
+.survey-backup input { display: block; width: 100%; margin: 6px 0 14px; font: inherit; }
+.survey-backup input::file-selector-button { min-height: 44px; padding: 0 14px; border: 1px solid #c8dfd0; border-radius: 9px; background: #fff; color: inherit; cursor: pointer; }
+.survey-backup .survey-button { min-height: 44px; margin: 0 8px 14px 0; }
+.survey-editor-page .survey-notice a[download] { margin: 4px; }
 .survey-back-link { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 9px; color: #71857a; font-size: 10px; font-weight: 650; }
 .survey-back-link:hover { color: #18866e; }
 .survey-editor-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 7px; }
