@@ -56,6 +56,31 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
     await page.getByLabel('설문 제목').fill(title);
     await expect(page.getByText(`${title.length}/120자`, { exact: true })).toBeVisible();
 
+    await test.step('질문을 삭제하고 되돌리면 선택지와 비교 설정이 함께 복원된다', async () => {
+      const undo = page.getByRole('button', { name: '실행 취소', exact: true });
+      const redo = page.getByRole('button', { name: '다시 실행', exact: true });
+      const questions = page.getByLabel('질문 내용', { exact: true });
+      const basis = page.getByRole('combobox', { name: '그룹을 나눌 질문' }).locator('option:checked');
+      await page.getByRole('button', { name: '2번 질문 삭제', exact: true }).click();
+      await expect(questions).toHaveCount(3);
+      await undo.click();
+      await expect(questions).toHaveCount(4);
+      await expect(page.getByLabel('2번 질문 선택지 1', { exact: true })).toHaveValue('첫 방문');
+      await expect(basis).toHaveText('방문 유형은 무엇인가요?');
+      await redo.click();
+      await expect(questions).toHaveCount(3);
+      await page.keyboard.press('Control+z');
+      await expect(basis).toHaveText('방문 유형은 무엇인가요?');
+      await page.keyboard.press('Control+Shift+z');
+      await expect(questions).toHaveCount(3);
+      await undo.click();
+      await page.getByRole('button', { name: '2번 질문 위로 이동', exact: true }).click();
+      await expect(redo).toBeDisabled();
+      await expect(questions.first()).toHaveValue('방문 유형은 무엇인가요?');
+      await undo.click();
+      await expect(questions.first()).toHaveValue(prompt);
+    });
+
     await page.getByRole('button', { name: '미리보기', exact: true }).click();
     const preview = page.getByRole('region', { name: '응답자 미리보기' });
     const card = preview.getByRole('article');
@@ -97,6 +122,8 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
     await page.getByRole('button', { name: '임시 저장', exact: true }).click();
     await expect(page).toHaveURL(/\/surveys\/[a-f0-9-]+\/edit$/);
     await expect(page.getByLabel('설문 제목')).toHaveValue(title);
+    await expect(page.getByRole('button', { name: '실행 취소', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: '다시 실행', exact: true })).toBeDisabled();
 
     await test.step('응답 수를 조회할 수 없어도 질문 수정분을 보존하고 다시 복원한다', async () => {
       const question = page.getByLabel('질문 내용', { exact: true }).first();
