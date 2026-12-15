@@ -56,6 +56,31 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
     await page.getByLabel('설문 제목').fill(title);
     await expect(page.getByText(`${title.length}/120자`, { exact: true })).toBeVisible();
 
+    await test.step('질문을 독립적으로 복제하고 드래그와 방향키로 순서를 바꾼다', async () => {
+      const undo = page.getByRole('button', { name: '실행 취소', exact: true });
+      const questions = page.getByLabel('질문 내용', { exact: true });
+      const grip = number => page.getByRole('button', { name: `${number}번 질문 순서 변경`, exact: true });
+      await page.getByRole('button', { name: '2번 질문 복제' }).click();
+      await expect(questions).toHaveCount(5);
+      await expect(questions.nth(2)).toBeFocused();
+      await expect(questions.nth(2)).toHaveValue('방문 유형은 무엇인가요?');
+      expect(await questions.nth(2).getAttribute('id')).not.toBe(await questions.nth(1).getAttribute('id'));
+      await page.getByLabel('3번 질문 선택지 1', { exact: true }).fill('복제한 선택지');
+      await expect(page.getByLabel('2번 질문 선택지 1', { exact: true })).toHaveValue('첫 방문');
+      await undo.click();
+      await undo.click();
+      await expect(questions).toHaveCount(4);
+
+      await grip(1).evaluate(node => node.scrollIntoView({ block: 'start' }));
+      await grip(1).dragTo(grip(2));
+      await expect(questions.nth(1)).toHaveValue(prompt);
+      await expect(grip(2)).toBeFocused();
+      await grip(2).press('ArrowUp');
+      await expect(questions.first()).toHaveValue(prompt);
+      await expect(page.getByRole('combobox', { name: '그룹을 나눌 질문' }).locator('option:checked'))
+        .toHaveText('방문 유형은 무엇인가요?');
+    });
+
     await test.step('질문을 삭제하고 되돌리면 선택지와 비교 설정이 함께 복원된다', async () => {
       const undo = page.getByRole('button', { name: '실행 취소', exact: true });
       const redo = page.getByRole('button', { name: '다시 실행', exact: true });
@@ -490,6 +515,8 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
     const max = page.getByLabel('최대 응답 수');
     const deadline = page.getByLabel('마감 시각 (한국 시간)');
     await page.getByRole('link', { name: '설문 편집' }).click();
+    await expect(page.getByRole('button', { name: '1번 질문 복제', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: '1번 질문 순서 변경', exact: true })).toBeEnabled();
     await max.fill('22');
     await save.click();
     await expect(page.getByText('설문과 질문을 저장했어요.', { exact: true })).toBeVisible();
