@@ -79,6 +79,9 @@
 .survey-privacy-note { display: flex; align-items: center; gap: 7px; margin: 14px 2px 0; color: #98a49c; font-size: 9px; }
 .survey-privacy-note svg { flex: 0 0 auto; }
 .survey-editor-heading { align-items: center; }
+.survey-history { position: sticky; z-index: 5; top: 68px; display: flex; gap: 6px; width: fit-content; margin: -8px 0 12px; padding: 5px 0; border-radius: 10px; background: #f6f8f7; }
+.survey-history .survey-button { min-height: 44px; color: #315b4a; font-size: 12px; }
+.survey-editor-page :is(input, textarea, select, button) { scroll-margin-top: 132px; }
 .survey-backup { margin-bottom: 16px; padding: 0 16px; border: 1px solid #dcebe6; border-radius: 12px; background: #f7fbf9; color: #34594b; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
 .survey-backup summary { padding: 12px 0; cursor: pointer; font-weight: 650; }
 .survey-backup p { margin: 0 0 12px; }
@@ -200,6 +203,7 @@
 }
 @media (max-width: 560px) {
   .survey-app-header { min-height: 59px; padding: 0 14px; }
+  .survey-history { top: 59px; }
   .survey-app-brand { font-size: 14px; }
   .survey-app-header nav { gap: 1px; }
   .survey-app-header nav a { min-height: 34px; gap: 5px; padding: 0 7px; font-size: 9px; }

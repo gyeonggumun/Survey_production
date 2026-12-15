@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, Check, CircleHelp, Eye, LoaderCircle, Plus, Save, Trash2, X } from 'lucide-react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { ArrowDown, ArrowLeft, ArrowRight, Check, CircleHelp, Eye, LoaderCircle, Plus, Redo2, Save, Trash2, Undo2, X } from 'lucide-react';
 import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { supabase } from '../lib/supabase.js';
@@ -10,6 +10,7 @@ import SurveyLivePreview from './SurveyLivePreview.jsx';
 import AnalysisPlanner from './AnalysisPlanner.jsx';
 import { loadAnalysisPlan, resolvePlan } from './analysisPlan.js';
 import { clearEditorDraft, editorDraftKey, hasLockedQuestionChanges, readEditorBackup, readEditorDraft, storeEditorDraft } from './editorDraft.js';
+import { editorHistory, editorValues, startHistory } from './editorHistory.js';
 import './surveys.css';
 
 import { collectionLabels, collectionStatus } from './surveyStatus.js';
@@ -96,11 +97,8 @@ export default function SurveyEditorPage() {
   // 새 설문 저장 직후에도 생성된 ID를 참조해 같은 화면에서 이어서 저장합니다.
   const surveyIdRef = useRef(routeSurveyId ?? null);
   const skipNextBlockRef = useRef(false);
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [closesAt, setClosesAt] = useState('');
-  const [maximum, setMaximum] = useState('');
-  const [questions, setQuestions] = useState([]);
+  const [history, dispatch] = useReducer(editorHistory, undefined, startHistory);
+  const { title, description, closesAt, maximum, questions, plan: selectedPlan } = history.present;
   const [status, setStatus] = useState('draft');
   const [loadFailure, setLoadFailure] = useState(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -113,7 +111,6 @@ export default function SurveyEditorPage() {
   const [feedback, setFeedback] = useState('');
   const [savedDraft, setSavedDraft] = useState(null);
   const [responseCount, setResponseCount] = useState(0);
-  const [selectedPlan, setSelectedPlan] = useState(null);
   const key = editorDraftKey(user?.id, routeSurveyId);
   const [loadedKey, setLoadedKey] = useState(null);
   const editorReady = Boolean(key) && loadedKey === key;
@@ -168,11 +165,7 @@ export default function SurveyEditorPage() {
     else blocker.reset();
   }, [blocker]);
 
-  const applySnapshot = useCallback((draft) => {
-    setTitle(draft.title); setDescription(draft.description);
-    setQuestions(draft.questions); setSelectedPlan(draft.plan);
-    setClosesAt(draft.limits?.closesAt ?? ''); setMaximum(draft.limits?.maximum ?? '');
-  }, []);
+  const applySnapshot = useCallback(draft => dispatch({ type: 'reset', draft }), []);
 
   useEffect(() => {
     surveyIdRef.current = routeSurveyId ?? null;
@@ -367,8 +360,14 @@ export default function SurveyEditorPage() {
     }
   };
 
-  // ID에 해당하는 질문만 변경해 나머지 질문 상태를 유지합니다.
-  const updateQuestion = (id, changes) => setQuestions((current) => current.map((question) => question.id === id ? { ...question, ...changes } : question));
+  const edit = (patch, group) => {
+    setFeedback('');
+    dispatch({ type: 'edit', patch, group, at: Date.now() });
+  };
+  const setQuestions = update => edit({ questions: update(questions) });
+  const updateQuestion = (id, changes, group) => edit({
+    questions: questions.map(question => question.id === id ? { ...question, ...changes } : question),
+  }, group);
   const addAnalysisExample = () => {
     const [basis, target] = [
       { prompt: '방문 유형은 무엇인가요?', options: ['첫 방문', '재방문'] },
@@ -378,10 +377,36 @@ export default function SurveyEditorPage() {
     const hasOnlyPlaceholder = !routeSurveyId && questions.length === 1 && first.prompt === ''
       && first.type === 'single' && first.required && first.options.length === 2
       && first.options[0] === '선택지 1' && first.options[1] === '선택지 2';
-    setQuestions(hasOnlyPlaceholder ? [basis, target] : [...questions, basis, target]);
-    setSelectedPlan({ basisId: basis.id, targetId: target.id });
+    edit({
+      questions: hasOnlyPlaceholder ? [basis, target] : [...questions, basis, target],
+      plan: { basisId: basis.id, targetId: target.id },
+    });
   };
   const isBusy = saving || publishing;
+  const historyEnabled = editorReady && !previewMode && !isBusy && !conflict;
+  const canUndo = historyEnabled && history.past.length > 0;
+  const canRedo = historyEnabled && history.future.length > 0;
+  const moveHistory = useCallback(type => {
+    dispatch({ type });
+    setFeedback('');
+    setPageError('');
+  }, []);
+
+  useEffect(() => {
+    if (!historyEnabled) return;
+    const shortcut = event => {
+      if (event.defaultPrevented || event.isComposing || event.altKey || !(event.ctrlKey || event.metaKey)) return;
+      if (event.target !== document.body && !event.target.closest?.('.survey-editor-page')) return;
+      const key = event.key.toLowerCase();
+      if (key !== 'z' && !(key === 'y' && event.ctrlKey && !event.shiftKey)) return;
+      event.preventDefault();
+      if (key === 'y' || event.shiftKey) {
+        if (canRedo) moveHistory('redo');
+      } else if (canUndo) moveHistory('undo');
+    };
+    window.addEventListener('keydown', shortcut);
+    return () => window.removeEventListener('keydown', shortcut);
+  }, [historyEnabled, canUndo, canRedo, moveHistory]);
 
   if (!editorReady) {
     if (loadFailure && loadFailure.key === key) {
@@ -420,10 +445,20 @@ export default function SurveyEditorPage() {
           <button className="survey-button survey-button-primary" type="button" onClick={() => changePublication(status === 'published' ? 'closed' : 'published')} disabled={isBusy || conflict}>{publishing ? <LoaderCircle className="survey-spinner" size={16} /> : <Check size={16} />}{status === 'published' ? '응답 수집 마감' : status === 'closed' ? '응답 수집 재개' : '발행하기'}</button>
         </div>
       </div>
+      {!previewMode && <div className="survey-history" role="group" aria-label="편집 기록">
+        <button type="button" className="survey-button survey-button-secondary" disabled={!canUndo}
+          aria-keyshortcuts="Control+Z Meta+Z" title="실행 취소 (Ctrl 또는 ⌘ + Z)" onClick={() => moveHistory('undo')}>
+          <Undo2 size={16} />실행 취소
+        </button>
+        <button type="button" className="survey-button survey-button-secondary" disabled={!canRedo}
+          aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" title="다시 실행 (Ctrl 또는 ⌘ + Shift + Z)" onClick={() => moveHistory('redo')}>
+          <Redo2 size={16} />다시 실행
+        </button>
+      </div>}
       {pageError && <Notice>{pageError}</Notice>}{feedback && <Notice tone="success">{feedback}</Notice>}
       {!routeSurveyId && !previewMode && !hasUnsavedChanges && !isBusy && !conflict &&
         <DraftImport draftKey={key} onRestore={draft => {
-          applySnapshot(draft);
+          edit(editorValues(draft));
           setPageError('');
           setFeedback('백업을 새 설문으로 복원했어요. 내용과 수집 설정을 확인한 뒤 저장해 주세요.');
           document.getElementById('survey-title')?.focus();
@@ -463,13 +498,13 @@ export default function SurveyEditorPage() {
           <div className="survey-editor-main">
             {status !== 'draft' && routeSurveyId && <SurveyShareLink surveyId={routeSurveyId} closed={linkClosed} />}
             <div className="survey-editor-card survey-details-card"><div className="survey-card-heading"><span className="survey-step-number">01</span><div><h2>설문 기본 정보</h2><p>응답자가 보게 될 제목과 안내를 입력해요.</p></div></div>
-              <label className="survey-field-label" htmlFor="survey-title">설문 제목</label><input id="survey-title" className="survey-text-input survey-title-input" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={120} placeholder="예: 서비스 이용 경험을 들려주세요" /><div className="survey-input-meta">{title.length}/120자</div>
-              <label className="survey-field-label" htmlFor="survey-description">설문 설명 <span>선택</span></label><textarea id="survey-description" aria-describedby="survey-description-help" className="survey-text-input survey-description-input" value={description} onChange={(event) => setDescription(event.target.value)} maxLength={500} placeholder={'수집 목적: 서비스 만족도 개선\n보관 기간: 작성자가 정한 기간\n삭제 문의: 응답자가 연락할 수 있는 문의처'} rows={3} />
+              <label className="survey-field-label" htmlFor="survey-title">설문 제목</label><input id="survey-title" className="survey-text-input survey-title-input" value={title} onChange={(event) => edit({ title: event.target.value }, 'title')} maxLength={120} placeholder="예: 서비스 이용 경험을 들려주세요" /><div className="survey-input-meta">{title.length}/120자</div>
+              <label className="survey-field-label" htmlFor="survey-description">설문 설명 <span>선택</span></label><textarea id="survey-description" aria-describedby="survey-description-help" className="survey-text-input survey-description-input" value={description} onChange={(event) => edit({ description: event.target.value }, 'description')} maxLength={500} placeholder={'수집 목적: 서비스 만족도 개선\n보관 기간: 작성자가 정한 기간\n삭제 문의: 응답자가 연락할 수 있는 문의처'} rows={3} />
               <p className="survey-editor-description-help" id="survey-description-help">응답자에게 공개되는 내용이에요. 실제 수집 목적, 보관 기간, 삭제 문의처를 적어 주세요.</p>
               <label className="survey-field-label" htmlFor="survey-closes-at">마감 시각 (한국 시간) <span>선택</span></label>
-              <input id="survey-closes-at" className="survey-text-input" type="datetime-local" value={closesAt} onChange={event => setClosesAt(event.target.value)} />
+              <input id="survey-closes-at" className="survey-text-input" type="datetime-local" value={closesAt} onChange={event => edit({ closesAt: event.target.value }, 'closesAt')} />
               <label className="survey-field-label" htmlFor="survey-max-responses">최대 응답 수 <span>선택</span></label>
-              <input id="survey-max-responses" className="survey-text-input" type="number" min="1" max="1000000" step="1" value={maximum} onChange={event => setMaximum(event.target.value)} />
+              <input id="survey-max-responses" className="survey-text-input" type="number" min="1" max="1000000" step="1" value={maximum} onChange={event => edit({ maximum: event.target.value }, 'maximum')} />
               <p className="survey-editor-description-help">둘 중 하나에 먼저 도달하면 새 응답 수집을 마감해요. 스팸으로 표시한 응답도 접수 한도에 포함돼요.</p>
             </div>
             <div className="survey-questions-heading"><div><span className="survey-step-number">02</span><div><h2>질문</h2><p>질문 종류와 필수 응답 여부를 설정해요.</p></div></div><button className="survey-button survey-button-secondary survey-add-question" type="button" disabled={questionsLocked} onClick={() => setQuestions((current) => [...current, createQuestion()])}><Plus size={16} />질문 추가</button></div>
@@ -480,14 +515,14 @@ export default function SurveyEditorPage() {
                 <button className="survey-icon-action" type="button" disabled={index === questions.length - 1} onClick={() => setQuestions((current) => { const next = [...current]; [next[index], next[index + 1]] = [next[index + 1], next[index]]; return next; })} aria-label={`${index + 1}번 질문 아래로 이동`}><ArrowDown size={16} /></button>
                 <button className="survey-icon-action survey-delete-action" type="button" disabled={questionsLocked} onClick={() => setQuestions((current) => current.filter((item) => item.id !== question.id))} aria-label={`${index + 1}번 질문 삭제`}><Trash2 size={16} /></button>
               </div></div>
-              <label className="survey-field-label" htmlFor={`question-${question.id}`}>질문 내용</label><input id={`question-${question.id}`} className="survey-text-input" value={question.prompt} disabled={questionsLocked} onChange={(event) => updateQuestion(question.id, { prompt: event.target.value })} maxLength={300} placeholder="무엇을 알고 싶으신가요?" />
+              <label className="survey-field-label" htmlFor={`question-${question.id}`}>질문 내용</label><input id={`question-${question.id}`} className="survey-text-input" value={question.prompt} disabled={questionsLocked} onChange={(event) => updateQuestion(question.id, { prompt: event.target.value }, `prompt-${question.id}`)} maxLength={300} placeholder="무엇을 알고 싶으신가요?" />
               <div className="survey-question-settings"><label className="survey-select-label">응답 유형<select className="survey-select" value={question.type} disabled={questionsLocked} onChange={(event) => updateQuestion(question.id, { type: event.target.value })}><option value="single">객관식 · 하나 선택</option><option value="multiple">객관식 · 여러 개 선택</option><option value="text">주관식 · 짧은 답변</option></select></label><label className="survey-required-toggle"><input type="checkbox" checked={Boolean(question.required)} disabled={questionsLocked} onChange={(event) => updateQuestion(question.id, { required: event.target.checked })} /><span className="survey-toggle-track" /><span>필수 응답</span></label></div>
-              {question.type !== 'text' && <div className="survey-options-editor"><span className="survey-field-label">선택지</span>{(question.options ?? []).map((option, optionIndex) => <div className="survey-option-row" key={`${question.id}-option-${optionIndex}`}><span className={question.type === 'single' ? 'survey-option-control survey-option-radio' : 'survey-option-control'} aria-hidden="true" /><input className="survey-text-input" aria-label={`${index + 1}번 질문 선택지 ${optionIndex + 1}`} value={option} disabled={questionsLocked} maxLength={120} onChange={(event) => updateQuestion(question.id, { options: question.options.map((item, i) => i === optionIndex ? event.target.value : item) })} placeholder={`선택지 ${optionIndex + 1}`} /><button className="survey-icon-action survey-delete-action" type="button" disabled={questionsLocked} onClick={() => updateQuestion(question.id, { options: question.options.filter((_, i) => i !== optionIndex) })} aria-label={`선택지 ${optionIndex + 1} 삭제`}><X size={15} /></button></div>)}<button className="survey-add-option" type="button" disabled={questionsLocked} onClick={() => updateQuestion(question.id, { options: [...(question.options ?? []), ''] })}><Plus size={14} />선택지 추가</button></div>}
+              {question.type !== 'text' && <div className="survey-options-editor"><span className="survey-field-label">선택지</span>{(question.options ?? []).map((option, optionIndex) => <div className="survey-option-row" key={`${question.id}-option-${optionIndex}`}><span className={question.type === 'single' ? 'survey-option-control survey-option-radio' : 'survey-option-control'} aria-hidden="true" /><input className="survey-text-input" aria-label={`${index + 1}번 질문 선택지 ${optionIndex + 1}`} value={option} disabled={questionsLocked} maxLength={120} onChange={(event) => updateQuestion(question.id, { options: question.options.map((item, i) => i === optionIndex ? event.target.value : item) }, `option-${question.id}-${optionIndex}`)} placeholder={`선택지 ${optionIndex + 1}`} /><button className="survey-icon-action survey-delete-action" type="button" disabled={questionsLocked} onClick={() => updateQuestion(question.id, { options: question.options.filter((_, i) => i !== optionIndex) })} aria-label={`선택지 ${optionIndex + 1} 삭제`}><X size={15} /></button></div>)}<button className="survey-add-option" type="button" disabled={questionsLocked} onClick={() => updateQuestion(question.id, { options: [...(question.options ?? []), ''] })}><Plus size={14} />선택지 추가</button></div>}
             </article>)}</div>
             <button className="survey-add-question-bottom" type="button" disabled={questionsLocked} onClick={() => setQuestions((current) => [...current, createQuestion()])}><Plus size={17} />질문 추가하기</button>
             <button className="survey-button survey-button-secondary" type="button" disabled={questionsLocked || questions.length >= 100}
               onClick={() => setQuestions(current => [...current, { ...createQuestion(), prompt: '얼마나 만족하셨나요? (1~5점)', options: [...ratingOptions] }])}><Plus size={17} />만족도 1~5점 질문 추가</button>
-            <AnalysisPlanner questions={questions} plan={plan} onChange={setSelectedPlan} locked={questionsLocked} onAddExample={addAnalysisExample} />
+            <AnalysisPlanner questions={questions} plan={plan} onChange={value => edit({ plan: value })} locked={questionsLocked} onAddExample={addAnalysisExample} />
           </div>
           <aside className="survey-editor-aside"><div className="survey-editor-card survey-publish-card"><span className="survey-aside-kicker">수집 상태</span><span className={`survey-status survey-status-${collection}`}><span />{collectionLabels[collection]}</span><p>{status === 'published' ? '저장한 수집 설정과 마지막으로 조회한 접수 건수를 기준으로 표시해요.' : status === 'closed' ? '수집한 응답은 결과 화면에서 볼 수 있어요.' : '임시 저장한 설문은 나만 볼 수 있어요.'}</p><button className="survey-button survey-button-primary survey-full-button" type="button" onClick={saveSurvey} disabled={isBusy || conflict}><Save size={16} />{saving ? '저장 중…' : '변경 내용 저장'}</button><Link className="survey-back-link survey-aside-back" to="/surveys"><ArrowLeft size={14} />목록으로 돌아가기</Link>{status !== 'draft' && routeSurveyId && <Link className="survey-back-link survey-aside-back" to={`/surveys/${routeSurveyId}/responses`}><ArrowRight size={14} />응답 결과 보기</Link>}</div>
             <div className="survey-tip-card"><CircleHelp size={17} /><div><strong>응답이 있는 설문</strong><p>응답이 제출된 뒤에는 질문 내용과 선택지를 바꿀 수 없어요. 새 질문지로 운영하려면 새 설문을 만들어 주세요.</p></div></div>
