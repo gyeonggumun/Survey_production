@@ -11,7 +11,8 @@ import AnalysisPlanner from './AnalysisPlanner.jsx';
 import { loadAnalysisPlan, resolvePlan } from './analysisPlan.js';
 import { clearEditorDraft, editorDraftKey, hasLockedQuestionChanges, readEditorBackup, readEditorDraft, storeEditorDraft } from './editorDraft.js';
 import { editorHistory, editorValues, startHistory } from './editorHistory.js';
-import { duplicateQuestion, questionLimit } from './questionList.js';
+import { duplicateQuestion, questionLimit, reorderQuestions } from './questionList.js';
+import QuestionStack from './QuestionStack.jsx';
 import './surveys.css';
 
 import { collectionLabels, collectionStatus } from './surveyStatus.js';
@@ -384,6 +385,18 @@ export default function SurveyEditorPage() {
     });
   };
   const isBusy = saving || publishing;
+  const moveQuestion = (from, to) => {
+    if (isBusy || conflict) return;
+    const next = reorderQuestions(questions, from, to);
+    if (next === questions) return;
+    edit({ questions: next });
+    setFeedback(`${from + 1}번 질문을 ${to + 1}번 위치로 옮겼어요.`);
+    requestAnimationFrame(() => {
+      const grip = document.getElementById(`grip-${questions[from].id}`);
+      grip?.focus({ preventScroll: true });
+      grip?.scrollIntoView({ block: 'nearest' });
+    });
+  };
   const canAddQuestion = !questionsLocked && !isBusy && !conflict && questions.length < questionLimit;
   const copyQuestion = index => {
     if (!canAddQuestion) return;
@@ -516,20 +529,20 @@ export default function SurveyEditorPage() {
               <input id="survey-max-responses" className="survey-text-input" type="number" min="1" max="1000000" step="1" value={maximum} onChange={event => edit({ maximum: event.target.value }, 'maximum')} />
               <p className="survey-editor-description-help">둘 중 하나에 먼저 도달하면 새 응답 수집을 마감해요. 스팸으로 표시한 응답도 접수 한도에 포함돼요.</p>
             </div>
-            <div className="survey-questions-heading"><div><span className="survey-step-number">02</span><div><h2>질문</h2><p>질문 종류와 필수 응답 여부를 설정해요.</p></div></div><button className="survey-button survey-button-secondary survey-add-question" type="button" disabled={!canAddQuestion} onClick={() => setQuestions((current) => [...current, createQuestion()])}><Plus size={16} />질문 추가</button></div>
+            <div className="survey-questions-heading"><div><span className="survey-step-number">02</span><div><h2>질문</h2><p>질문 번호를 끌거나 화살표를 눌러 순서를 바꿀 수 있어요.</p></div></div><button className="survey-button survey-button-secondary survey-add-question" type="button" disabled={!canAddQuestion} onClick={() => setQuestions((current) => [...current, createQuestion()])}><Plus size={16} />질문 추가</button></div>
             {questions.length >= questionLimit && <Notice tone="info">질문은 {questionLimit}개까지 추가하거나 복제할 수 있어요.</Notice>}
             {!questions.length && <div className="survey-no-questions">질문을 추가하면 설문이 완성돼요.</div>}
-            <div className="survey-question-stack">{questions.map((question, index) => <article className="survey-editor-card survey-question-card" key={question.id}>
-              <div className="survey-question-topline"><span className="survey-question-number">질문 {String(index + 1).padStart(2, '0')}</span><div className="survey-question-tools">
-                <button className="survey-icon-action" type="button" disabled={index === 0} onClick={() => setQuestions((current) => { const next = [...current]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; return next; })} aria-label={`${index + 1}번 질문 위로 이동`}><ArrowDown className="survey-arrow-up" size={16} /></button>
-                <button className="survey-icon-action" type="button" disabled={index === questions.length - 1} onClick={() => setQuestions((current) => { const next = [...current]; [next[index], next[index + 1]] = [next[index + 1], next[index]]; return next; })} aria-label={`${index + 1}번 질문 아래로 이동`}><ArrowDown size={16} /></button>
+            <QuestionStack questions={questions} disabled={isBusy || conflict} onMove={moveQuestion}>{(question, index, grip) => <>
+              <div className="survey-question-topline">{grip}<div className="survey-question-tools">
+                <button className="survey-icon-action" type="button" disabled={conflict || index === 0} onClick={() => moveQuestion(index, index - 1)} aria-label={`${index + 1}번 질문 위로 이동`}><ArrowDown className="survey-arrow-up" size={16} /></button>
+                <button className="survey-icon-action" type="button" disabled={conflict || index === questions.length - 1} onClick={() => moveQuestion(index, index + 1)} aria-label={`${index + 1}번 질문 아래로 이동`}><ArrowDown size={16} /></button>
                 <button className="survey-icon-action survey-duplicate" type="button" disabled={!canAddQuestion} onClick={() => copyQuestion(index)} title="질문 복제" aria-label={`${index + 1}번 질문 복제`}><Copy size={16} /><span>복제</span></button>
                 <button className="survey-icon-action survey-delete-action" type="button" disabled={questionsLocked} onClick={() => setQuestions((current) => current.filter((item) => item.id !== question.id))} aria-label={`${index + 1}번 질문 삭제`}><Trash2 size={16} /></button>
               </div></div>
               <label className="survey-field-label" htmlFor={`question-${question.id}`}>질문 내용</label><input id={`question-${question.id}`} className="survey-text-input" value={question.prompt} disabled={questionsLocked} onChange={(event) => updateQuestion(question.id, { prompt: event.target.value }, `prompt-${question.id}`)} maxLength={300} placeholder="무엇을 알고 싶으신가요?" />
               <div className="survey-question-settings"><label className="survey-select-label">응답 유형<select className="survey-select" value={question.type} disabled={questionsLocked} onChange={(event) => updateQuestion(question.id, { type: event.target.value })}><option value="single">객관식 · 하나 선택</option><option value="multiple">객관식 · 여러 개 선택</option><option value="text">주관식 · 짧은 답변</option></select></label><label className="survey-required-toggle"><input type="checkbox" checked={Boolean(question.required)} disabled={questionsLocked} onChange={(event) => updateQuestion(question.id, { required: event.target.checked })} /><span className="survey-toggle-track" /><span>필수 응답</span></label></div>
               {question.type !== 'text' && <div className="survey-options-editor"><span className="survey-field-label">선택지</span>{(question.options ?? []).map((option, optionIndex) => <div className="survey-option-row" key={`${question.id}-option-${optionIndex}`}><span className={question.type === 'single' ? 'survey-option-control survey-option-radio' : 'survey-option-control'} aria-hidden="true" /><input className="survey-text-input" aria-label={`${index + 1}번 질문 선택지 ${optionIndex + 1}`} value={option} disabled={questionsLocked} maxLength={120} onChange={(event) => updateQuestion(question.id, { options: question.options.map((item, i) => i === optionIndex ? event.target.value : item) }, `option-${question.id}-${optionIndex}`)} placeholder={`선택지 ${optionIndex + 1}`} /><button className="survey-icon-action survey-delete-action" type="button" disabled={questionsLocked} onClick={() => updateQuestion(question.id, { options: question.options.filter((_, i) => i !== optionIndex) })} aria-label={`선택지 ${optionIndex + 1} 삭제`}><X size={15} /></button></div>)}<button className="survey-add-option" type="button" disabled={questionsLocked} onClick={() => updateQuestion(question.id, { options: [...(question.options ?? []), ''] })}><Plus size={14} />선택지 추가</button></div>}
-            </article>)}</div>
+            </>}</QuestionStack>
             <button className="survey-add-question-bottom" type="button" disabled={!canAddQuestion} onClick={() => setQuestions((current) => [...current, createQuestion()])}><Plus size={17} />질문 추가하기</button>
             <button className="survey-button survey-button-secondary" type="button" disabled={!canAddQuestion}
               onClick={() => setQuestions(current => [...current, { ...createQuestion(), prompt: '얼마나 만족하셨나요? (1~5점)', options: [...ratingOptions] }])}><Plus size={17} />만족도 1~5점 질문 추가</button>

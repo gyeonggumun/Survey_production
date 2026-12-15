@@ -1,5 +1,13 @@
 export const questionLimit = 100;
 
+export function reorderQuestions(questions, from, to) {
+  if (from === to || !questions[from] || !questions[to]) return questions;
+  const next = [...questions];
+  const [question] = next.splice(from, 1);
+  next.splice(to, 0, question);
+  return next;
+}
+
 export function duplicateQuestion(questions, index, id) {
   const original = questions[index];
   if (!original || questions.length >= questionLimit) return questions;
