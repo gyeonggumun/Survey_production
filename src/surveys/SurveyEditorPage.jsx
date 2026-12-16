@@ -13,6 +13,8 @@ import { clearEditorDraft, editorDraftKey, hasLockedQuestionChanges, readEditorB
 import { editorHistory, editorValues, startHistory } from './editorHistory.js';
 import { duplicateQuestion, questionLimit, reorderQuestions } from './questionList.js';
 import QuestionStack from './QuestionStack.jsx';
+import QuestionCondition from './QuestionCondition.jsx';
+import { conditionError } from './questionConditions.js';
 import './surveys.css';
 
 import { collectionLabels, collectionStatus } from './surveyStatus.js';
@@ -25,7 +27,10 @@ const createId = () => globalThis.crypto?.randomUUID?.() ?? 'xxxxxxxx-xxxx-4xxx-
 const createQuestion = () => ({ id: createId(), prompt: '', type: 'single', required: true, options: ['선택지 1', '선택지 2'] });
 const draftSnapshot = (title, description, questions, plan = null, limits = {}) => JSON.stringify({
   title, description, plan,
-  questions: questions.map(({ id, prompt, type, required, options }) => ({ id, prompt, type, required, options })),
+  questions: questions.map(({ id, prompt, type, required, options, display_if }) => ({
+    id, prompt, type, required, options,
+    ...(display_if && { display_if: { question_id: display_if.question_id, option: display_if.option } }),
+  })),
   ...(limits.closesAt || limits.maximum ? { limits } : {}),
 });
 const koreaDateTimeInput = value => value ? new Date(Date.parse(value) + 9 * 60 * 60 * 1000).toISOString().slice(0, 16) : '';
@@ -220,7 +225,7 @@ export default function SurveyEditorPage() {
       }
       // 질문은 저장된 순서대로 불러와 편집 화면에 표시합니다.
       const [questionResult, responseResult, initialPlan] = await Promise.all([
-        supabase.from('questions').select('id, prompt, type, required, options, position').eq('survey_id', routeSurveyId).order('position', { ascending: true }).abortSignal(signal),
+        supabase.from('questions').select('id, prompt, type, required, options, position, display_if').eq('survey_id', routeSurveyId).order('position', { ascending: true }).abortSignal(signal),
         supabase.from('responses').select('id', { count: 'exact', head: true }).eq('survey_id', routeSurveyId).abortSignal(signal),
         loadAnalysisPlan(supabase, user.id, routeSurveyId, signal).catch(() => {
           throw new Error('기본 비교 설정을 불러오지 못했어요. 다시 열어 확인해 주세요.');
@@ -262,6 +267,8 @@ export default function SurveyEditorPage() {
 
   const saveSurvey = useCallback(async ({ deferNavigation = false } = {}) => {
     if (!editorReady || conflict) return null;
+    const conditionIssue = conditionError(questions);
+    if (conditionIssue) { setPageError(conditionIssue); return null; }
     if (!supabase || !user?.id) { setPageError('Supabase 연결 또는 로그인 정보를 확인해 주세요.'); return null; }
     setSaving(true); setPageError(''); setFeedback('');
     const controller = new AbortController();
@@ -278,6 +285,7 @@ export default function SurveyEditorPage() {
         prompt: question.prompt.trim(),
         type: question.type,
         required: Boolean(question.required),
+        display_if: question.display_if ?? null,
         options: question.type === 'text' ? [] : (question.options ?? []).map((option) => option.trim()),
       }));
       // 설문 정보와 질문을 하나의 DB 트랜잭션에서 저장합니다.
@@ -366,7 +374,16 @@ export default function SurveyEditorPage() {
     setFeedback('');
     dispatch({ type: 'edit', patch, group, at: Date.now() });
   };
-  const setQuestions = update => edit({ questions: update(questions) });
+  const setQuestions = update => {
+    const next = update(questions);
+    const removed = questions.find(question => !next.includes(question));
+    if (removed && next.some(item => item.display_if?.question_id === removed.id)) {
+      setPageError('다른 질문의 표시 기준으로 사용 중이에요. 연결된 표시 조건을 먼저 해제해 주세요.');
+      return;
+    }
+    setPageError('');
+    edit({ questions: next });
+  };
   const updateQuestion = (id, changes, group) => edit({
     questions: questions.map(question => question.id === id ? { ...question, ...changes } : question),
   }, group);
@@ -389,6 +406,11 @@ export default function SurveyEditorPage() {
     if (isBusy || conflict) return;
     const next = reorderQuestions(questions, from, to);
     if (next === questions) return;
+    if (conditionError(next)) {
+      setPageError('표시 기준 질문은 연결된 질문보다 앞에 있어야 해요. 표시 조건과 순서를 확인해 주세요.');
+      return;
+    }
+    setPageError('');
     edit({ questions: next });
     setFeedback(`${from + 1}번 질문을 ${to + 1}번 위치로 옮겼어요.`);
     requestAnimationFrame(() => {
@@ -542,6 +564,8 @@ export default function SurveyEditorPage() {
               <label className="survey-field-label" htmlFor={`question-${question.id}`}>질문 내용</label><input id={`question-${question.id}`} className="survey-text-input" value={question.prompt} disabled={questionsLocked} onChange={(event) => updateQuestion(question.id, { prompt: event.target.value }, `prompt-${question.id}`)} maxLength={300} placeholder="무엇을 알고 싶으신가요?" />
               <div className="survey-question-settings"><label className="survey-select-label">응답 유형<select className="survey-select" value={question.type} disabled={questionsLocked} onChange={(event) => updateQuestion(question.id, { type: event.target.value })}><option value="single">객관식 · 하나 선택</option><option value="multiple">객관식 · 여러 개 선택</option><option value="text">주관식 · 짧은 답변</option></select></label><label className="survey-required-toggle"><input type="checkbox" checked={Boolean(question.required)} disabled={questionsLocked} onChange={(event) => updateQuestion(question.id, { required: event.target.checked })} /><span className="survey-toggle-track" /><span>필수 응답</span></label></div>
               {question.type !== 'text' && <div className="survey-options-editor"><span className="survey-field-label">선택지</span>{(question.options ?? []).map((option, optionIndex) => <div className="survey-option-row" key={`${question.id}-option-${optionIndex}`}><span className={question.type === 'single' ? 'survey-option-control survey-option-radio' : 'survey-option-control'} aria-hidden="true" /><input className="survey-text-input" aria-label={`${index + 1}번 질문 선택지 ${optionIndex + 1}`} value={option} disabled={questionsLocked} maxLength={120} onChange={(event) => updateQuestion(question.id, { options: question.options.map((item, i) => i === optionIndex ? event.target.value : item) }, `option-${question.id}-${optionIndex}`)} placeholder={`선택지 ${optionIndex + 1}`} /><button className="survey-icon-action survey-delete-action" type="button" disabled={questionsLocked} onClick={() => updateQuestion(question.id, { options: question.options.filter((_, i) => i !== optionIndex) })} aria-label={`선택지 ${optionIndex + 1} 삭제`}><X size={15} /></button></div>)}<button className="survey-add-option" type="button" disabled={questionsLocked} onClick={() => updateQuestion(question.id, { options: [...(question.options ?? []), ''] })}><Plus size={14} />선택지 추가</button></div>}
+              <QuestionCondition questions={questions} index={index} locked={questionsLocked}
+                onChange={display_if => { setPageError(''); updateQuestion(question.id, { display_if }); }} />
             </>}</QuestionStack>
             <button className="survey-add-question-bottom" type="button" disabled={!canAddQuestion} onClick={() => setQuestions((current) => [...current, createQuestion()])}><Plus size={17} />질문 추가하기</button>
             <button className="survey-button survey-button-secondary" type="button" disabled={!canAddQuestion}

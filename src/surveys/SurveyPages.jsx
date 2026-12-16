@@ -22,6 +22,7 @@ import { downloadResponsesCsv } from './resultExport.js';
 import { readResultExportPages } from './resultExportPages.js';
 import { resultScope, runResultQuery, summarizeCounts, useResultRpc } from './resultQueries.js';
 import { createSurveyCopyPayload } from './surveyCopy.js';
+import { branchState } from './questionConditions.js';
 import SurveyShareLink from './SurveyShareLink.jsx';
 import SurveyLivePreview from './SurveyLivePreview.jsx';
 import CustomerInsights from './CustomerInsights.jsx';
@@ -200,7 +201,7 @@ function SurveyList({ userId, showTrash }) {
         .select('title, description').eq('id', survey.id).eq('owner_id', userId).maybeSingle();
       if (surveyError || !source) throw surveyError ?? new Error('원본 설문을 찾지 못했어요.');
       const { data: questions, error: questionError } = await supabase.from('questions')
-        .select('prompt, type, required, options').eq('survey_id', survey.id).order('position', { ascending: true });
+        .select('id, prompt, type, required, options, display_if').eq('survey_id', survey.id).order('position', { ascending: true });
       if (questionError) throw questionError;
       const { data: newId, error: copyError } = await supabase.rpc('save_survey', createSurveyCopyPayload(source, questions ?? []));
       if (copyError || !newId) throw copyError ?? new Error('복사본 ID를 받지 못했어요.');
@@ -328,7 +329,7 @@ export function SurveyPreviewPage() {
         return;
       }
       const [questionResult, closureResult] = await Promise.all([
-        supabase.from('questions').select('id, prompt, type, required, options, position')
+        supabase.from('questions').select('id, prompt, type, required, options, position, display_if')
           .eq('survey_id', surveyId).order('position', { ascending: true }),
         data.status === 'published' ? supabase.rpc('is_survey_closed', { p_survey_id: surveyId }) : null,
       ]);
@@ -474,7 +475,7 @@ function SurveyResponses({ surveyId, period, showSpam, summarySearch, toggleSpam
         responseQuery.or(`submitted_at.lt.${timestamp},and(submitted_at.eq.${timestamp},id.${idComparison}.${id})`);
       }
       const [questionResult, responseResult] = await Promise.all([
-        supabase.from('questions').select('id, prompt, type, position').eq('survey_id', surveyId)
+        supabase.from('questions').select('id, prompt, type, position, display_if').eq('survey_id', surveyId)
           .order('position', { ascending: true }).abortSignal(signal),
         responseQuery.order('submitted_at', { ascending: false }).order('id', { ascending: false })
           .limit(RESPONSES_PER_PAGE + 1).abortSignal(signal),
@@ -534,7 +535,17 @@ function SurveyResponses({ surveyId, period, showSpam, summarySearch, toggleSpam
     }
   }
 
-  const responseAnswers = (responseId) => answers.filter((answer) => answer.response_id === responseId);
+  function renderResponseAnswers(responseId) {
+    const values = Object.fromEntries(answers.filter(answer => answer.response_id === responseId)
+      .map(answer => [answer.question_id, answer.value]));
+    const visible = new Set(branchState(questions, values).visible.map(question => question.id));
+    return questions.map(question => {
+      const value = values[question.id];
+      const text = Array.isArray(value) ? value.join(', ') : String(value ?? '').trim();
+      const empty = visible.has(question.id) ? '응답 없음' : '표시 조건에 따라 건너뜀';
+      return <div className="survey-response-answer" key={question.id}><strong>{question.prompt}</strong><span>{text || empty}</span></div>;
+    });
+  }
 
   if (loading) return <div className="survey-loading survey-editor-loading" role="status"><LoaderCircle className="survey-spinner" size={23} /> 응답을 불러오고 있어요…</div>;
   if (error || !survey) return <section className="survey-page"><DatabaseNotice>{error || '설문을 찾을 수 없어요.'}</DatabaseNotice><button type="button" className="survey-button survey-button-secondary" onClick={() => setReload(value => value + 1)}>다시 불러오기</button><Link className="survey-button survey-button-secondary" to="/surveys"><ArrowLeft size={16} />내 설문으로</Link></section>;
@@ -560,11 +571,7 @@ function SurveyResponses({ surveyId, period, showSpam, summarySearch, toggleSpam
               <h2>응답</h2>
               <time>{response.submitted_at && !Number.isNaN(new Date(response.submitted_at).getTime()) ? new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(response.submitted_at)) : '시간 정보 없음'}</time>
               <div className="survey-response-answers">
-                {questions.map((question) => {
-                  const answer = responseAnswers(response.id).find((item) => item.question_id === question.id);
-                  const answerValue = Array.isArray(answer?.value) ? answer.value.join(', ') : String(answer?.value ?? '').trim();
-                  return <div className="survey-response-answer" key={question.id}><strong>{question.prompt}</strong><span>{answerValue || '응답 없음'}</span></div>;
-                })}
+                {renderResponseAnswers(response.id)}
               </div>
               <button className="survey-button survey-button-secondary survey-response-moderation" type="button"
                 disabled={moderatingId !== null} onClick={() => moveResponse(response.id)}>

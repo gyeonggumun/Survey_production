@@ -1,4 +1,5 @@
 import { resolvePlan } from './analysisPlan.js';
+import { conditionError, copyCondition } from './questionConditions.js';
 
 export const editorDraftKey = (owner, survey) => owner ? `moa:editor:v1:${owner}:${survey ?? 'new'}` : null;
 
@@ -38,12 +39,14 @@ export async function readEditorBackup(file, createId) {
   }
   // 원본 설문의 질문 ID와 연결을 끊고, 비교 설정만 새 질문 ID에 맞춰 옮깁니다.
   const ids = new Map();
-  const questions = draft.questions.map(({ id, prompt, type, required, options }, index) => {
+  const issue = conditionError(draft.questions);
+  if (issue) throw new Error(issue);
+  const questions = draft.questions.map(({ id, prompt, type, required, options, display_if }, index) => {
     if (!id.trim() || ids.has(id) || prompt.length > 300 || options.some(option => option.length > 120)) {
       throw new Error(`${index + 1}번 질문의 ID, 질문 내용과 선택지를 확인해 주세요.`);
     }
     ids.set(id, createId());
-    return { id: ids.get(id), prompt, type, required, options };
+    return { id: ids.get(id), prompt, type, required, options, ...copyCondition(display_if, ids) };
   });
   const plan = resolvePlan(draft.questions, draft.plan);
   if (draft.plan != null && !plan) throw new Error('비교 설정에 연결된 질문을 확인해 주세요.');
@@ -97,6 +100,8 @@ export function hasLockedQuestionChanges(current, draft) {
   return draft.some(question => {
     const original = byId.get(question.id);
     return !original || original.type !== question.type || original.prompt !== question.prompt ||
+      original.display_if?.question_id !== question.display_if?.question_id ||
+      original.display_if?.option !== question.display_if?.option ||
       original.required !== question.required || JSON.stringify(original.options) !== JSON.stringify(question.options);
   });
 }
