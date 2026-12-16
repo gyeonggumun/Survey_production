@@ -7,6 +7,7 @@ import { responseDraftEntries, restoreResponseDraft, saveResponseDraft } from '.
 import { readPendingSubmission, storePendingSubmission } from './pendingSubmission.js';
 import { linkUnavailable, loadFailure, submissionIssue } from './responseErrors.js';
 import { getRequiredProgress } from './requiredProgress.js';
+import { branchState } from './questionConditions.js';
 import { SurveyResponseIntro, SurveyResponseProgress, SurveyResponseQuestion } from './SurveyResponseContent.jsx';
 import SurveyReportForm from './SurveyReportForm.jsx';
 import './surveys.css';
@@ -47,7 +48,8 @@ function PublicSurveyForm({ surveyId }) {
   const receiptHeading = useRef(null);
   const unavailableHeading = useRef(null);
   const focusAfterRecheck = useRef(false);
-  const { total, completed, missingIds } = getRequiredProgress(questions, answers);
+  const { visible, values } = branchState(questions, answers);
+  const { total, completed, missingIds } = getRequiredProgress(visible, values);
   const receiptState = submitted ? 'submitted' : pending ? (submitting ? 'sending' : 'pending') : null;
 
   useEffect(() => {
@@ -131,7 +133,7 @@ function PublicSurveyForm({ surveyId }) {
   };
 
   const setAnswer = (questionId, value) => {
-    const next = { ...answers, [questionId]: value };
+    const next = branchState(questions, { ...answers, [questionId]: value }).values;
     setAnswers(next);
     setStorageFailed(!saveResponseDraft(surveyId, questions, next));
   };
@@ -191,7 +193,7 @@ function PublicSurveyForm({ surveyId }) {
         key: crypto.randomUUID(),
         answers: questions.map(question => ({
           question_id: question.id,
-          value: answers[question.id] ?? (question.type === 'multiple' ? [] : ''),
+          value: values[question.id] ?? (question.type === 'multiple' ? [] : ''),
         })),
       };
       if (!pending) {
@@ -301,13 +303,13 @@ function PublicSurveyForm({ surveyId }) {
     <main className="public-survey-shell">
       <article className="public-survey-card">
         <SurveyResponseIntro title={survey.title} description={survey.description} headingRef={formHeading} />
-        <SurveyResponseProgress questionCount={questions.length} total={total} completed={completed}
+        <SurveyResponseProgress questionCount={visible.length} total={total} completed={completed}
           onFindMissing={missingIds.size ? focusFirstMissing : undefined} />
         <p className="public-survey-meta">{storageFailed ? '이 탭에 답변을 임시 저장할 수 없어요. 제출할 때까지 화면을 열어 두세요.' :
           restored ? '이 탭에서 작성하던 답변을 복원했어요.' : '같은 탭에서 새로고침해도 작성 중인 답변을 이어갈 수 있어요.'}</p>
 
         <form onSubmit={submit} noValidate>
-          {questions.map((question, index) => (
+          {visible.map((question, index) => (
             <SurveyResponseQuestion key={question.id} question={question} index={index} answer={answers[question.id]}
               invalid={showMissing && missingIds.has(question.id)} onAnswer={setAnswer} />
           ))}

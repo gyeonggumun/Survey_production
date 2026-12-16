@@ -1,3 +1,5 @@
+import { branchState } from './questionConditions.js';
+
 const storageKey = surveyId => `moa:response:v1:${surveyId}`;
 
 export function responseDraftEntries(questions, answers) {
@@ -11,7 +13,7 @@ export function restoreResponseDraft(surveyId, questions, inMemoryDraft) {
   if (!saved) {
     try { saved = JSON.parse(sessionStorage.getItem(storageKey(surveyId))); } catch { /* Start with empty answers. */ }
   }
-  return Object.fromEntries(questions.map(question => {
+  const restored = Object.fromEntries(questions.map(question => {
     const previous = saved?.[question.id];
     const value = previous?.prompt === question.prompt && previous.type === question.type ? previous.value : null;
     const options = Array.isArray(question.options) ? question.options : [];
@@ -21,6 +23,7 @@ export function restoreResponseDraft(surveyId, questions, inMemoryDraft) {
     if (question.type === 'single') return [question.id, options.includes(value) ? value : ''];
     return [question.id, typeof value === 'string' ? value.slice(0, 5000) : ''];
   }));
+  return branchState(questions, restored).values;
 }
 
 export function saveResponseDraft(surveyId, questions, answers) {

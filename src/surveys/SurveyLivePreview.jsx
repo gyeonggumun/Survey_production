@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { Monitor, Send, Smartphone } from 'lucide-react';
 import { getRequiredProgress } from './requiredProgress.js';
+import { branchState } from './questionConditions.js';
 import { SurveyResponseIntro, SurveyResponseProgress, SurveyResponseQuestion } from './SurveyResponseContent.jsx';
 
 export default function SurveyLivePreview({ title, description, questions }) {
   const [mobile, setMobile] = useState(false);
   const [answers, setAnswers] = useState({});
-  const { total, completed } = getRequiredProgress(questions, answers);
+  const { visible } = branchState(questions, answers);
+  const { total, completed } = getRequiredProgress(visible, answers);
 
   return (
     <section className="survey-live-preview-wrap" aria-label="응답자 미리보기">
@@ -23,12 +25,13 @@ export default function SurveyLivePreview({ title, description, questions }) {
         <div className="public-survey-shell">
           <article className="public-survey-card">
             <SurveyResponseIntro title={title.trim() || '설문 제목을 입력해 주세요'} description={description.trim()} />
-            <SurveyResponseProgress questionCount={questions.length} total={total} completed={completed} />
-            {questions.length ? questions.map((question, index) => (
+            <SurveyResponseProgress questionCount={visible.length} total={total} completed={completed} />
+            {visible.length ? visible.map((question, index) => (
               <SurveyResponseQuestion key={question.id} index={index}
                 question={{ ...question, prompt: question.prompt.trim() || '질문 내용을 입력해 주세요',
                   options: question.options?.map((option, i) => option.trim() || `선택지 ${i + 1}`) }}
-                answer={answers[question.id]} onAnswer={(id, value) => setAnswers(current => ({ ...current, [id]: value }))} />
+                answer={answers[question.id]} onAnswer={(id, value) => setAnswers(current =>
+                  branchState(questions, { ...current, [id]: value }).values)} />
             )) : <p className="public-survey-meta">질문을 추가하면 여기에 표시돼요.</p>}
             <button className="survey-button survey-button-primary public-submit-button" type="button" disabled>
               <Send size={16} aria-hidden="true" /> 응답 제출하기
