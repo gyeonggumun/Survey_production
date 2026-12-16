@@ -417,8 +417,12 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
       await edit.click();
       await expect(respondent.getByRole('radio', { name: '첫 방문' })).toBeChecked();
       await respondent.getByText('재방문', { exact: true }).click();
+      const completion = respondent.waitForResponse(response =>
+        response.url().endsWith('/rpc/record_survey_visit') && response.request().method() === 'POST' &&
+        Boolean(response.request().postDataJSON().p_submission_key));
       await respondent.getByRole('button', { name: '응답 제출하기' }).click();
       await expect(respondent.getByRole('heading', { name: '응답을 제출했어요' })).toBeFocused();
+      expect((await completion).ok()).toBeTruthy();
       expect(attempts[2].p_submission_key).not.toBe(attempts[1].p_submission_key);
       expect(attempts[2].p_answers).toEqual(attempts[1].p_answers.map(answer =>
         answer.value === '첫 방문' ? { ...answer, value: '재방문' } : answer));
@@ -445,6 +449,11 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
     expect(result.ok(), '마이그레이션으로 설치한 분석 RPC').toBeTruthy();
     expect(await result.json()).toMatchObject({ count: 1, allCount: 1 });
     await expect(page.getByRole('region', { name: '응답 기간 필터' }).getByRole('status')).toHaveText('전체 기간 · 응답 1건');
+    const participation = page.getByRole('region', { name: '참여와 이탈' });
+    for (const stage of ['설문 열람', '응답 시작', '제출 완료']) {
+      await expect(participation.getByRole('listitem').filter({ hasText: stage })).toContainText('1건 · 100%');
+    }
+    await expect(participation).toContainText('작성 중 이탈 0건');
     const question = page.getByRole('article').filter({ has: page.getByRole('heading', { name: prompt }) });
     await expect(question.getByText('100%', { exact: false })).toBeVisible();
     await expect(page.getByText('평균 5.0 / 5점', { exact: true })).toBeVisible();
