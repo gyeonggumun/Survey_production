@@ -189,6 +189,8 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
           await expect(copyQuestion).toHaveValue(edited);
           await expect(copyQuestion).not.toHaveAttribute('id', 'question-' + backup.questions[0].id);
           await copyTitle.fill('백업 복원 ' + testId.slice(0, 8));
+          await copy.getByLabel('4번 질문 표시 기준', { exact: true }).selectOption({ label: '3. 이번 방문에 얼마나 만족하셨나요?' });
+          await copy.getByLabel('4번 질문 표시 선택지', { exact: true }).selectOption('불만족');
           await copy.getByRole('button', { name: '임시 저장', exact: true }).click();
           await expect(copy).toHaveURL(/\/surveys\/[a-f0-9-]+\/edit$/);
           expect(copy.url()).not.toBe(page.url());
@@ -196,6 +198,30 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
           await expect(copyQuestion).toHaveValue(edited);
           await expect(copy.getByRole('combobox', { name: '그룹을 나눌 질문' }).locator('option:checked'))
             .toHaveText('방문 유형은 무엇인가요?');
+          await expect(copy.getByLabel('4번 질문 표시 선택지', { exact: true })).toHaveValue('불만족');
+          await copy.getByRole('button', { name: '미리보기', exact: true }).click();
+          const score = copy.getByRole('radio', { name: '5', exact: true });
+          await expect(score).toHaveCount(0);
+          await copy.getByText('불만족', { exact: true }).click();
+          await expect(score).toBeVisible();
+          await copy.getByRole('button', { name: '편집으로 돌아가기' }).click();
+          const copyId = new URL(copy.url()).pathname.split('/')[2];
+          await copy.getByRole('button', { name: '발행하기', exact: true }).click();
+          await expect(copy.getByRole('button', { name: '응답 수집 마감' })).toBeVisible();
+          await copy.goto('/s/' + copyId);
+          await copy.getByText(option, { exact: true }).click();
+          await copy.getByText('첫 방문', { exact: true }).click();
+          await copy.getByText('불만족', { exact: true }).click();
+          await copy.getByText('5', { exact: true }).click();
+          await copy.getByText('만족', { exact: true }).click();
+          await expect(score).toHaveCount(0);
+          await copy.getByText('불만족', { exact: true }).click();
+          await expect(score).not.toBeChecked();
+          await copy.getByText('만족', { exact: true }).click();
+          await copy.getByRole('button', { name: '응답 제출하기' }).click();
+          await expect(copy.getByRole('heading', { name: '응답을 제출했어요' })).toBeVisible();
+          await copy.goto('/surveys/' + copyId + '/responses');
+          await expect(copy.getByText('표시 조건에 따라 건너뜀', { exact: true })).toBeVisible();
           await expect(question).toHaveValue(prompt);
         } finally {
           await copy.close();
