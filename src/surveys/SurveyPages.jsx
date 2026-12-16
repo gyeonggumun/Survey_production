@@ -16,6 +16,8 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext.jsx';
 import { supabase } from '../lib/supabase.js';
 import { summarizeQuestion } from './resultAnalytics.js';
+import { summarizeBranches } from './branchResults.js';
+import BranchResults from './BranchResults.jsx';
 import { presetPeriod, readResultPeriod, resultPeriodBounds, writeResultPeriod } from './resultPeriod.js';
 import { loadAnswersForResponses } from './resultPagination.js';
 import { downloadResponsesCsv } from './resultExport.js';
@@ -672,7 +674,7 @@ export function ResultsDetailPage() {
         return;
       }
       const [questionResult, settings] = await Promise.all([
-        supabase.from('questions').select('id, prompt, type, options, position')
+        supabase.from('questions').select('id, prompt, type, options, position, display_if')
           .eq('survey_id', surveyId).order('position', { ascending: true }).abortSignal(signal),
         loadAnalysisPlan(supabase, user.id, surveyId, signal)
           .then(plan => ({ plan, failed: false }), () => ({ plan: null, failed: true })),
@@ -708,6 +710,7 @@ function ResultsReport({ survey, questions, analysisSettings }) {
   const { data: report, loading, failed, timeoutMessage, retry } = useResultRpc('get_survey_result_summary',
     invalid ? null : { ...scope, p_timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' });
   const responseCount = report?.count ?? 0;
+  const branches = responseCount ? summarizeBranches(questions, report) : null;
   const recent = report?.recent ?? [];
   const dateTime = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -744,13 +747,16 @@ function ResultsReport({ survey, questions, analysisSettings }) {
       {responseCount > 0 && <div className="results-summary-grid" aria-label="응답 요약"><article className="results-summary-card"><span className="results-summary-icon"><BarChart3 size={18} /></span><span>기간 내 응답</span><strong>{responseCount}</strong></article><article className="results-summary-card"><span className="results-summary-icon results-summary-icon-blue"><FileText size={18} /></span><span>질문 수</span><strong>{questions.length}</strong></article><article className="results-summary-card"><span className="results-summary-icon results-summary-icon-orange"><FileText size={18} /></span><span>최근 응답</span><strong className="results-date-value">{recent[0] ? dateTime.format(new Date(recent[0].submitted_at)) : '시간 정보 없음'}</strong></article></div>}
       {analysisSettings.failed && <DatabaseNotice>저장한 기본 비교 설정을 불러오지 못했어요. 새로고침하거나 비교 질문을 직접 선택해 주세요.</DatabaseNotice>}
       <CustomerInsights surveyId={surveyId} title={survey.title} plan={analysisSettings.plan} questions={questions} report={report} scope={scope} start={start} end={end} />
+      {branches?.size > 0 && <BranchResults branches={branches} count={responseCount} />}
       {responseCount > 0 && questions.map((item, index) => {
         const question = summarizeCounts(item, report.questions[item.id]);
+        const branch = branches.get(item.id);
         return (
-        <article className="survey-result-card" key={question.id}>
+        <article className="survey-result-card" key={question.id} id={`result-${question.id}`}>
           <header className="survey-result-heading"><span className="survey-result-number">질문 {String(index + 1).padStart(2, '0')}</span><h2>{question.prompt}</h2><span className="survey-result-response-count">응답 {question.total}건</span></header>
+          {branch && <p className="branch-summary">표시 {branch.shown}건 중 답변 {branch.answered}건 · 응답률 {branch.rate}</p>}
           {isRatingScale(item) && question.total > 0 && <p className="survey-result-footnote">평균 {formatRatingAverage(question)}</p>}
-          {question.type === 'text' ? (
+          {branch?.shown === 0 ? <p className="survey-result-empty">이 기간에 표시 조건을 충족한 제출 건이 없어요.</p> : question.type === 'text' ? (
             question.total > 0 ? <ResultTextAnswers key={scopeKey} label={`주관식 응답 ${question.total}건 보기`}
               scope={scope} questionId={question.id} total={question.total} /> : <p className="survey-result-empty">아직 주관식 응답이 없어요.</p>
           ) : (

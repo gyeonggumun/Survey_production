@@ -88,3 +88,17 @@
   .results-question-heading, .results-page-shell .survey-result-heading { grid-template-columns: 1fr auto; gap: 5px; }
   .results-question-heading h2, .results-page-shell .survey-result-heading h2 { grid-column: 1 / -1; grid-row: 2; }
 }
+.branch-list { margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.branch-list li { padding: 16px 0 4px; overflow-wrap: anywhere; }
+.branch-list li + li { margin-top: 12px; border-top: 1px solid #e7ede9; }
+.branch-path, .branch-counts, .branch-summary { color: #52685e; font-size: 12px; line-height: 1.6; }
+.branch-title, .branch-counts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+.branch-title { margin-top: 4px; justify-content: space-between; font-size: 14px; }
+.branch-title a { color: #244a38; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.branch-title strong { color: #12634b; }
+.branch-bar { display: flex; height: 10px; border-radius: 8px; overflow: hidden; margin: 10px 0 6px; }
+.branch-counts span::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
+.branch-bar span:first-child, .branch-counts span:first-child::before { background: #218565; }
+.branch-bar span:nth-child(2), .branch-counts span:nth-child(2)::before { background: #e7a03c; }
+.branch-bar span:last-child, .branch-counts span:last-child::before { background: #ccd6d9; }
+.survey-result-card[id] { scroll-margin-top: 88px; }

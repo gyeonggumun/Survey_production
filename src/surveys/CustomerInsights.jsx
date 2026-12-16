@@ -108,6 +108,7 @@ export default function CustomerInsights({ questions, report, scope, plan, surve
             </select></label>
           </div>
           {basis.type === 'multiple' && <p>여러 분야를 선택한 응답자는 선택한 그룹마다 포함됩니다.</p>}
+          {target.display_if && <p>그룹 인원에는 이 질문을 건너뛴 사람도 포함됩니다. 질문이 표시된 경우의 응답률은 아래 선택 경로별 분석에서 확인하세요.</p>}
           {loading && <p role="status">분야별 결과를 불러오고 있어요…</p>}
           {failed && <div role="alert">{timeoutMessage || '분야별 결과를 불러오지 못했어요.'} <button className="survey-button survey-button-secondary" type="button" onClick={retry}>다시 불러오기</button></div>}
           {data && !failed && <>
