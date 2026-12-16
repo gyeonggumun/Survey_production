@@ -61,6 +61,7 @@ jobs:
       - name: 공개 설문 조회 권한과 휴지통 차단 확인
         run: |
           docker exec -i supabase_db_moa-survey-e2e psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/checks/public_survey_lookup.sql
+          docker exec -i supabase_db_moa-survey-e2e psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/checks/conditional_questions.sql
           docker exec -i supabase_db_moa-survey-e2e psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/checks/survey_trash.sql
       - name: 단기 제출 제한과 기존 접수 유지 확인
         run: docker exec -i supabase_db_moa-survey-e2e psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/checks/response_moderation.sql
