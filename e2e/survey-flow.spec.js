@@ -189,6 +189,8 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
           await expect(copyQuestion).toHaveValue(edited);
           await expect(copyQuestion).not.toHaveAttribute('id', 'question-' + backup.questions[0].id);
           await copyTitle.fill('백업 복원 ' + testId.slice(0, 8));
+          await copy.getByLabel('3번 질문 표시 기준', { exact: true }).selectOption({ label: '2. 방문 유형은 무엇인가요?' });
+          await copy.getByLabel('3번 질문 표시 선택지', { exact: true }).selectOption('첫 방문');
           await copy.getByLabel('4번 질문 표시 기준', { exact: true }).selectOption({ label: '3. 이번 방문에 얼마나 만족하셨나요?' });
           await copy.getByLabel('4번 질문 표시 선택지', { exact: true }).selectOption('불만족');
           await copy.getByRole('button', { name: '임시 저장', exact: true }).click();
@@ -202,6 +204,7 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
           await copy.getByRole('button', { name: '미리보기', exact: true }).click();
           const score = copy.getByRole('radio', { name: '5', exact: true });
           await expect(score).toHaveCount(0);
+          await copy.getByText('첫 방문', { exact: true }).click();
           await copy.getByText('불만족', { exact: true }).click();
           await expect(score).toBeVisible();
           await copy.getByRole('button', { name: '편집으로 돌아가기' }).click();
@@ -222,6 +225,17 @@ test('작성자가 발행한 설문에 비로그인으로 응답하면 분석에
           await expect(copy.getByRole('heading', { name: '응답을 제출했어요' })).toBeVisible();
           await copy.goto('/surveys/' + copyId + '/responses');
           await expect(copy.getByText('표시 조건에 따라 건너뜀', { exact: true })).toBeVisible();
+          await copy.getByRole('link', { name: '요약 분석' }).click();
+          const paths = copy.getByRole('region', { name: '선택 경로별 응답 분포' });
+          const rows = paths.getByRole('listitem');
+          await expect(rows).toHaveCount(2);
+          await expect(rows.first()).toContainText('표시 1건 · 응답률 100%');
+          await expect(rows.last()).toContainText('2번 ‘첫 방문’ → 3번 ‘불만족’');
+          await expect(rows.last()).toContainText('표시 0건 · 응답률 —');
+          await expect(rows.last()).toContainText('표시 후 미응답 0건');
+          await expect(rows.last()).toContainText('조건에 따라 건너뜀 1건');
+          await rows.last().getByRole('link').click();
+          await expect(copy.getByText('이 기간에 표시 조건을 충족한 제출 건이 없어요.')).toBeInViewport();
           await expect(question).toHaveValue(prompt);
         } finally {
           await copy.close();
