@@ -13,6 +13,8 @@ async function checkPublicFlow() {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
+    // 운영 점검을 실제 열람이나 이탈로 집계하지 않는다.
+    await page.route('**/rest/v1/rpc/record_survey_visit', route => route.fulfill({ status: 204 }));
     const [surveyResponse, navigation] = await Promise.all([
       page.waitForResponse(response => response.url() === lookup.href && response.request().method() === 'POST', { timeout: 15_000 }),
       page.goto(demo.href, { waitUntil: 'domcontentloaded', timeout: 15_000 }),
