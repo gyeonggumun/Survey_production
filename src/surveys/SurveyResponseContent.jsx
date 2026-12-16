@@ -17,6 +17,7 @@ export function SurveyResponseIntro({ title, description, headingRef }) {
           ? '수집 목적, 보관 기간, 삭제 문의처는 설문 설명을 확인해 주세요.'
           : '수집 목적, 보관 기간, 삭제가 궁금하면 설문 링크를 받은 경로에서 작성자에게 문의해 주세요.'}
           {' '}설문에 필요하지 않은 개인정보는 입력하지 마세요.</p>
+        <p>참여 통계를 위해 열람·입력 시각, 마지막으로 입력한 질문 번호와 제출 여부를 기록해요. 제출 전 답변 내용은 통계로 전송하지 않아요.</p>
         <a href="/response-data" target="_blank" rel="noopener">응답 데이터 안내 (새 탭)</a>
       </section>
     </>

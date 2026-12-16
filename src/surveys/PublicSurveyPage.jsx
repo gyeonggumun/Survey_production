@@ -8,6 +8,7 @@ import { readPendingSubmission, storePendingSubmission } from './pendingSubmissi
 import { linkUnavailable, loadFailure, submissionIssue } from './responseErrors.js';
 import { getRequiredProgress } from './requiredProgress.js';
 import { branchState } from './questionConditions.js';
+import { createSurveyVisit } from './surveyVisit.js';
 import { SurveyResponseIntro, SurveyResponseProgress, SurveyResponseQuestion } from './SurveyResponseContent.jsx';
 import SurveyReportForm from './SurveyReportForm.jsx';
 import './surveys.css';
@@ -29,6 +30,7 @@ export default function PublicSurveyPage() {
 
 function PublicSurveyForm({ surveyId }) {
   const [survey, setSurvey] = useState(null);
+  const [visit] = useState(() => createSurveyVisit(supabase, surveyId));
   const [questions, setQuestions] = useState([]);
   const [answers, setAnswers] = useState({});
   const [loading, setLoading] = useState(true);
@@ -51,6 +53,18 @@ function PublicSurveyForm({ surveyId }) {
   const { visible, values } = branchState(questions, answers);
   const { total, completed, missingIds } = getRequiredProgress(visible, values);
   const receiptState = submitted ? 'submitted' : pending ? (submitting ? 'sending' : 'pending') : null;
+
+  useEffect(() => {
+    if (!survey || loading || receiptState || closed) return;
+    function recordOpen() {
+      if (document.visibilityState !== 'visible') return;
+      document.removeEventListener('visibilitychange', recordOpen);
+      visit.open();
+    }
+    document.addEventListener('visibilitychange', recordOpen);
+    recordOpen();
+    return () => document.removeEventListener('visibilitychange', recordOpen);
+  }, [survey, loading, receiptState, closed, visit]);
 
   useEffect(() => {
     if (receiptState) receiptHeading.current?.focus();
@@ -133,6 +147,7 @@ function PublicSurveyForm({ surveyId }) {
   };
 
   const setAnswer = (questionId, value) => {
+    visit.edit(questionId);
     const next = branchState(questions, { ...answers, [questionId]: value }).values;
     setAnswers(next);
     setStorageFailed(!saveResponseDraft(surveyId, questions, next));
@@ -227,6 +242,7 @@ function PublicSurveyForm({ surveyId }) {
         return;
       }
       if (!receipt) throw new Error('Missing receipt');
+      visit.complete(request.key);
       saveResponseDraft(surveyId, [], {});
       storePendingSubmission(surveyId, null);
       setPending(null);
