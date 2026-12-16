@@ -39,7 +39,8 @@ export function useResultRpc(name, args) {
       const params = JSON.parse(query);
       const { data, error } = await supabase.rpc(name, params).abortSignal(signal);
       if (signal.aborted) return;
-      if (error && error.code !== RESULT_FUNCTION_MISSING) throw error;
+      // 미제출 방문은 기존 응답 내역으로 복원할 수 없다.
+      if (error && (error.code !== RESULT_FUNCTION_MISSING || name === 'get_survey_participation')) throw error;
       const report = error?.code === RESULT_FUNCTION_MISSING
         ? await loadCompatibleResult(supabase, name, params, signal)
         : data;

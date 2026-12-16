@@ -18,6 +18,7 @@ import { supabase } from '../lib/supabase.js';
 import { summarizeQuestion } from './resultAnalytics.js';
 import { summarizeBranches } from './branchResults.js';
 import BranchResults from './BranchResults.jsx';
+import ParticipationReport from './ParticipationReport.jsx';
 import { presetPeriod, readResultPeriod, resultPeriodBounds, writeResultPeriod } from './resultPeriod.js';
 import { loadAnswersForResponses } from './resultPagination.js';
 import { downloadResponsesCsv } from './resultExport.js';
@@ -745,6 +746,7 @@ function ResultsReport({ survey, questions, analysisSettings }) {
         {report && <p role="status">{start ? start + ' ~ ' + end : '전체 기간'} · 응답 {responseCount}건</p>}
       </section>
       {responseCount > 0 && <div className="results-summary-grid" aria-label="응답 요약"><article className="results-summary-card"><span className="results-summary-icon"><BarChart3 size={18} /></span><span>기간 내 응답</span><strong>{responseCount}</strong></article><article className="results-summary-card"><span className="results-summary-icon results-summary-icon-blue"><FileText size={18} /></span><span>질문 수</span><strong>{questions.length}</strong></article><article className="results-summary-card"><span className="results-summary-icon results-summary-icon-orange"><FileText size={18} /></span><span>최근 응답</span><strong className="results-date-value">{recent[0] ? dateTime.format(new Date(recent[0].submitted_at)) : '시간 정보 없음'}</strong></article></div>}
+      {!invalid && <ParticipationReport scope={scope} questions={questions} />}
       {analysisSettings.failed && <DatabaseNotice>저장한 기본 비교 설정을 불러오지 못했어요. 새로고침하거나 비교 질문을 직접 선택해 주세요.</DatabaseNotice>}
       <CustomerInsights surveyId={surveyId} title={survey.title} plan={analysisSettings.plan} questions={questions} report={report} scope={scope} start={start} end={end} />
       {branches?.size > 0 && <BranchResults branches={branches} count={responseCount} />}

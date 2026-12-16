@@ -102,3 +102,14 @@
 .branch-bar span:nth-child(2), .branch-counts span:nth-child(2)::before { background: #e7a03c; }
 .branch-bar span:last-child, .branch-counts span:last-child::before { background: #ccd6d9; }
 .survey-result-card[id] { scroll-margin-top: 88px; }
+.participation-title, .participation-bars li > div:first-child { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; }
+.participation h3 { margin: 20px 0 0; color: #324f40; font-size: 15px; }
+.participation p { line-height: 1.6; }
+.participation-bars { display: grid; gap: 14px; padding: 0; margin: 18px 0; list-style: none; font-size: 13px; color: #324f40; }
+.participation-bars li { min-width: 0; overflow-wrap: anywhere; }
+.participation-bars strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.participation-rates { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px,100%), 1fr)); gap: 10px; margin-bottom: 14px; }
+.participation-rates div { display: grid; gap: 4px; border-radius: 10px; padding: 12px 16px; background: #eff7f3; color: #285944; font-size: 13px; }
+.participation-rates div:last-child { background: #fff5e6; color: #894b13; }
+.participation-rates strong { font-size: 21px; }
+.survey-page .participation-stops .survey-result-bar > span { background: #d68c37; }
