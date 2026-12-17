@@ -34,8 +34,11 @@ export default function HelpPage() {
 
         <section aria-labelledby="account">
           <h2 id="account" tabIndex={-1}>계정과 로그인</h2>
+          <p>Google로 가입했다면 로그인 화면에서 ‘Google로 계속하기’를 선택하고 처음 사용한 Google 계정으로 로그인하세요.</p>
+          <p>인증 메일 발송이 제한된 주소는 재요청해도 메일을 받을 수 없어요. 처음 가입한다면 화면에 표시된 Google 버튼으로 시작할 수 있어요. 다른 이메일로 새로 가입하면 기존 설문은 보이지 않아요.</p>
           <p>가입 확인 메일이 보이지 않으면 가입에 사용한 주소와 스팸함을 확인하세요. 비밀번호를 잊었다면 재설정 메일을 요청할 수 있어요.</p>
           <div className="help-links">
+            {!user && <Link to="/auth">로그인 화면으로 이동</Link>}
             {!user && <Link to="/auth?mode=resend">가입 확인 메일 다시 받기</Link>}
             <Link to="/auth?mode=forgot">비밀번호 재설정 요청</Link>
           </div>

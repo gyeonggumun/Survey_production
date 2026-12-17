@@ -27,7 +27,7 @@ const authModes = {
 };
 const checkInbox = '메일이 보이지 않으면 스팸함도 확인해 주세요.';
 
-function getAuthErrorMessage(error) {
+function getAuthErrorMessage(error, offerGoogle = false) {
   const code = String(error?.code ?? '').toLowerCase();
   const message = String(error?.message ?? '').toLowerCase();
 
@@ -36,6 +36,11 @@ function getAuthErrorMessage(error) {
   }
   if (code.includes('email_not_confirmed') || message.includes('email not confirmed')) {
     return '이메일 인증을 먼저 완료해 주세요.';
+  }
+  if (code === 'email_address_not_authorized' || message.includes('email address not authorized')) {
+    return offerGoogle
+      ? '이 주소로는 인증 메일을 보낼 수 없어요. 위의 ‘Google로 계속하기’로 가입해 주세요.'
+      : '이 주소로는 인증 메일을 보낼 수 없어요. 아래 계정 도움말을 확인해 주세요.';
   }
   if (code.includes('user_already_exists') || message.includes('user already registered')) {
     return '이미 가입된 이메일입니다. 로그인해 주세요.';
@@ -179,7 +184,7 @@ export default function AuthPage() {
         });
 
         if (error) {
-          setErrorMessage(getAuthErrorMessage(error));
+          setErrorMessage(getAuthErrorMessage(error, googleEnabled));
           return;
         }
 
@@ -255,7 +260,11 @@ export default function AuthPage() {
             <div className="auth-card-icon" aria-hidden="true"><LockKeyhole size={21} /></div>
             <span className="auth-card-kicker">WELCOME TO MOA</span>
             <h2 id="auth-heading">{heading}</h2>
-            <p className="auth-card-description">{description}</p>
+            <p className="auth-card-description">
+              {mode === 'signup' && googleEnabled
+                ? '일부 주소는 가입 확인 메일을 받을 수 없어요. Google로 가입하면 확인 메일 없이 시작할 수 있어요.'
+                : description}
+            </p>
 
             {showSocial && <div className="auth-mode-tabs" role="tablist" aria-label="계정 작업 선택">
               <button
