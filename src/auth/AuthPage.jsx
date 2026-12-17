@@ -14,7 +14,8 @@ import {
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from './AuthContext.jsx';
 import { getSafeReturnPath } from './authRedirect.js';
-import { isPreviewDeployment } from '../lib/supabase.js';
+import { googleLoginEnabled, isPreviewDeployment } from '../lib/supabase.js';
+import { beginGoogleLogin } from './googleAuth.js';
 import './AuthPage.css';
 
 const authModes = {
@@ -71,7 +72,13 @@ export default function AuthPage() {
   const [passwordConfirmation, setPasswordConfirmation] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [errorMessage, setErrorMessage] = useState('');
+  const [googleEnabled, setGoogleEnabled] = useState(false);
+  const [errorMessage, setErrorMessage] = useState(() => {
+    const status = new URLSearchParams(location.search).get('google');
+    if (status === 'cancelled') return 'Google 로그인을 취소했어요. 다른 방법으로 로그인할 수 있어요.';
+    if (status === 'failed') return 'Google 로그인에 실패했어요. 같은 탭에서 다시 시도하거나 이메일로 로그인해 주세요.';
+    return '';
+  });
   const [noticeMessage, setNoticeMessage] = useState('');
   const [mailCooldown, setMailCooldown] = useState(null);
   const [remainingSeconds, setRemainingSeconds] = useState(0);
@@ -80,6 +87,27 @@ export default function AuthPage() {
   const waitingForMail = (emailOnly || mode === 'signup') &&
     remainingSeconds > 0 && mailCooldown?.email === email.trim().toLowerCase();
   const [heading, description, submitLabel] = authModes[mode];
+  const showSocial = mode === 'login' || mode === 'signup';
+
+  useEffect(() => {
+    if (!showSocial || !isConfigured) return;
+    const controller = new AbortController();
+    googleLoginEnabled(controller.signal).then(enabled => {
+      if (!controller.signal.aborted) setGoogleEnabled(enabled);
+    }).catch(() => {
+      if (!controller.signal.aborted) setGoogleEnabled(false);
+    });
+    return () => controller.abort();
+  }, [showSocial, isConfigured]);
+
+  function loginWithGoogle() {
+    if (isSubmitting) return;
+    try {
+      beginGoogleLogin(location);
+    } catch {
+      setErrorMessage('Google 로그인을 시작할 수 없어요. 브라우저 저장소를 허용하거나 이메일로 로그인해 주세요.');
+    }
+  }
 
   useEffect(() => {
     if (!mailCooldown) return;
@@ -229,7 +257,7 @@ export default function AuthPage() {
             <h2 id="auth-heading">{heading}</h2>
             <p className="auth-card-description">{description}</p>
 
-            {(mode === 'login' || mode === 'signup') && <div className="auth-mode-tabs" role="tablist" aria-label="계정 작업 선택">
+            {showSocial && <div className="auth-mode-tabs" role="tablist" aria-label="계정 작업 선택">
               <button
                 type="button"
                 role="tab"
@@ -245,6 +273,13 @@ export default function AuthPage() {
                 onClick={() => chooseMode('signup')}
               >회원가입</button>
             </div>}
+
+            {showSocial && googleEnabled && <>
+              <button className="auth-google-button" type="button" onClick={loginWithGoogle} disabled={busy}>
+                <img src="/google.svg" width="20" height="20" alt="" />Google로 계속하기
+              </button>
+              <div className="auth-divider">또는 이메일로 {mode === 'signup' ? '회원가입' : '로그인'}</div>
+            </>}
 
             {!isConfigured && (
               <div className="auth-feedback auth-feedback-setup" role="alert">

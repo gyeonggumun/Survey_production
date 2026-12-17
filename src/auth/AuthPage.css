@@ -83,6 +83,12 @@
 .auth-mode-tab:hover { color: #35795f; }
 .auth-mode-tab-active { border-color: #e8efea; background: #fff; box-shadow: 0 2px 5px rgba(47, 76, 64, .05); color: #2d7c5d; }
 .auth-form { display: grid; gap: 14px; }
+.auth-google-button { display: flex; width: 100%; min-height: 44px; align-items: center; justify-content: center; gap: 12px; border: 1px solid #747775; border-radius: 9px; background: #fff; color: #1f1f1f; font: 500 14px/1.4 Roboto, Arial, sans-serif; cursor: pointer; }
+.auth-google-button:hover:not(:disabled) { background: #f2f6fc; }
+.auth-google-button:focus-visible { outline: 3px solid #18866e; outline-offset: 3px; }
+.auth-google-button:disabled { opacity: .55; cursor: not-allowed; }
+.auth-divider { display: flex; align-items: center; gap: 10px; margin: 16px 0; color: #59665f; font-size: 12px; }
+.auth-divider::before, .auth-divider::after { content: ''; flex: 1; height: 1px; background: #dfe6e1; }
 .auth-field { display: grid; min-width: 0; gap: 7px; }
 .auth-field > label { color: #5e7065; font-size: 10px; font-weight: 700; }
 .auth-input-shell { display: flex; min-width: 0; height: 43px; align-items: center; gap: 9px; padding: 0 11px; border: 1px solid #e6ece8; border-radius: 9px; background: #fff; color: #9aa79f; transition: border-color .15s ease, box-shadow .15s ease, background .15s ease; }
