@@ -1,8 +1,10 @@
-import { lazy } from 'react';
+import { lazy, useEffect, useRef } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import PublicSurveyPage from '../surveys/PublicSurveyPage.jsx';
 import { useAuth } from './AuthContext.jsx';
 import { getSafeReturnPath } from './authRedirect.js';
+import { googlePath, handleGoogleLogin } from './googleAuth.js';
+import { supabase } from '../lib/supabase.js';
 
 const AuthPage = lazy(() => import('./AuthPage.jsx'));
 const WelcomePage = lazy(() => import('../landing/WelcomePages.jsx').then(({ WelcomePage }) => ({ default: WelcomePage })));
@@ -35,6 +37,24 @@ export function RouteLoadError() {
   </main>;
 }
 
+function GoogleLogin() {
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    async function connect() {
+      try {
+        const destination = await handleGoogleLogin(supabase?.auth, window.location, sessionStorage);
+        window.location.replace(destination);
+      } catch {
+        window.location.replace('/auth?google=failed');
+      }
+    }
+    connect();
+  }, []);
+  return <LoadingScreen message="Google 계정으로 연결하고 있어요" />;
+}
+
 export default function AuthGate() {
   const { user, isLoading } = useAuth();
   const location = useLocation();
@@ -50,6 +70,7 @@ export default function AuthGate() {
   if (location.pathname === '/help' || location.pathname === '/help/') return <HelpPage />;
 
   if (isLoading) return <LoadingScreen message="계정 정보를 확인하고 있어요" />;
+  if (location.pathname === googlePath) return <GoogleLogin />;
 
   // 비밀번호 복구 링크는 세션이 생성된 뒤에도 재설정 화면에 남아야 합니다.
   if (location.pathname === '/reset-password') return <AuthPage key="reset-password" />;

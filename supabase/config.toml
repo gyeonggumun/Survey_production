@@ -23,7 +23,7 @@ enabled = false
 
 [auth]
 site_url = "http://127.0.0.1:4179"
-additional_redirect_urls = ["http://127.0.0.1:4179/reset-password"]
+additional_redirect_urls = ["http://127.0.0.1:4179/reset-password", "http://127.0.0.1:4179/auth/google"]
 
 [auth.rate_limit]
 email_sent = 20
