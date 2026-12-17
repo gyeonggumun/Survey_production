@@ -13,6 +13,29 @@ test('Google 설정이 없거나 조회 실패 시 이메일 인증을 유지한
   }
 });
 
+test('가입 메일 발송이 제한되면 사용 가능한 가입 방법을 안내한다', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.route('**/auth/v1/signup*', route => route.fulfill({
+    status: 403, json: { code: 403, error_code: 'email_address_not_authorized', msg: 'restricted' },
+  }));
+  for (const google of [true, false]) {
+    await page.route('**/auth/v1/settings', route => route.fulfill({
+      json: { external: { google } },
+    }), { times: 1 });
+    await Promise.all([page.waitForResponse('**/auth/v1/settings'), page.goto('/auth?mode=signup')]);
+    await expect(googleButton(page)).toHaveCount(google ? 1 : 0);
+    await expect(page.getByText(/Google로 가입하면/)).toHaveCount(google ? 1 : 0);
+    await page.getByLabel('이메일', { exact: true }).fill('signup@example.com');
+    await page.getByLabel('비밀번호', { exact: true }).fill('Testing!1234');
+    await page.getByLabel('비밀번호 확인', { exact: true }).fill('Testing!1234');
+    await page.getByRole('button', { name: '계정 만들기' }).click();
+    const alert = page.getByRole('alert');
+    await expect(alert).toContainText('인증 메일을 보낼 수 없어요');
+    await expect(alert).toContainText(google ? 'Google로 계속하기' : '계정 도움말');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
+});
+
 test('Google 인증을 취소하면 오류 원문과 인증 정보를 지우고 다시 로그인할 수 있다', async ({ page, baseURL }) => {
   await page.route('**/auth/v1/settings', route => route.fulfill({ json: { external: { google: true } } }));
   await page.route('**/auth/v1/authorize*', route => route.fulfill({
