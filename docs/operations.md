@@ -40,6 +40,14 @@
 - 실행 로그에서 사례별 API 성공 건수·요청 시간 p95·전체 소요 시간을 확인합니다. 같은 제출 키의 재시도가 성공해도 저장 건수는 접수 ID 기준으로 한 번만 셉니다. 소요 시간은 실행 환경별 관측값이며 운영 환경의 성능은 별도 기준으로 측정합니다.
 - CI의 SQL 점검에서는 최근 1분 내 유효 여부와 관계없이 저장된 응답 60건에 도달하면 새 접수가 제한되고, 이전 접수 확인은 계속되는지 검증합니다.
 
+## Google 로그인 연결과 확인
+
+1. [Google Auth Platform](https://console.cloud.google.com/auth/clients)에서 모아 설문 전용 웹 애플리케이션 클라이언트를 설정합니다. 허용 JavaScript 원본은 `https://survey-production.vercel.app`, 승인된 리디렉션 URI는 `https://blhxyoloslthrdpiwfks.supabase.co/auth/v1/callback`입니다. 기본 프로필과 이메일 인증 범위만 사용합니다.
+2. [Supabase URL 설정](https://supabase.com/dashboard/project/blhxyoloslthrdpiwfks/auth/url-configuration)에 `https://survey-production.vercel.app/auth/google`을 정확히 허용합니다. [인증 제공자](https://supabase.com/dashboard/project/blhxyoloslthrdpiwfks/auth/providers)에서 Google 클라이언트 ID와 보안 비밀번호를 등록하고 활성화합니다. 보안 비밀번호는 Supabase에만 입력하고 저장소, Vite 환경 변수, 로그, 채팅에 남기지 않습니다.
+3. 로그아웃한 브라우저에서 `/surveys`를 열고 ‘Google로 계속하기’를 누릅니다. 같은 탭에서 인증하고 설문 목록으로 복귀하는지, 새로고침 후에도 로그인 상태가 유지되는지 확인합니다. 로그아웃한 후 인증 취소와 이메일 로그인도 확인합니다.
+
+Google 제공자를 끄거나 설정 조회가 실패하면 Google 버튼을 숨깁니다. CI에서는 가상 인증 응답으로 PKCE 코드 교환과 취소를 확인하므로 실계정 검증은 별도로 진행합니다. [Supabase 공식 설정 안내](https://supabase.com/docs/guides/auth/social-login/auth-google)
+
 ## 운영 가입 확인과 비밀번호 재설정
 
 1. Supabase의 이메일 가입과 이메일 확인을 켠 상태에서, 확인된 발신 주소를 사용하는 메일 발송 서비스의 SMTP 호스트·포트·사용자·비밀번호를 **Auth → Emails → SMTP Settings**에 입력합니다. SMTP 자격 증명은 Supabase에만 보관합니다. 기본 SMTP는 Supabase 팀 외부 주소에 운영 인증 메일을 보낼 수 없습니다.
