@@ -262,7 +262,7 @@ export default function AuthPage() {
             <h2 id="auth-heading">{heading}</h2>
             <p className="auth-card-description">
               {mode === 'signup' && googleEnabled
-                ? '일부 주소는 가입 확인 메일을 받을 수 없어요. Google로 가입하면 확인 메일 없이 시작할 수 있어요.'
+                ? '이메일 가입은 확인 메일의 링크를 열면 완료돼요. Google로 가입하면 바로 시작할 수 있어요.'
                 : description}
             </p>
 
