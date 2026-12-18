@@ -29,7 +29,11 @@ export async function handleGoogleLogin(auth, location, storage) {
   if (pending.start && !location.search && !location.hash) {
     const result = await auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: location.origin + googlePath, skipBrowserRedirect: true },
+      options: {
+        redirectTo: location.origin + googlePath,
+        skipBrowserRedirect: true,
+        queryParams: { prompt: 'select_account' },
+      },
     });
     if (result.error || !result.data?.url) return failed;
     storage.setItem(storageKey, JSON.stringify({ target: pending.target, start: false }));
