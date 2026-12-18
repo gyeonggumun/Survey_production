@@ -50,7 +50,11 @@ Google 제공자를 끄거나 설정 조회가 실패하면 Google 버튼을 숨
 
 ## 운영 가입 확인과 비밀번호 재설정
 
-2026-12-17 운영 점검에서 Google 계정으로 로그인한 뒤 내 설문 목록을 새로고침하고 기존 설문의 응답 결과까지 확인했습니다. Google 앱은 테스트 상태입니다. Supabase의 사용자 지정 SMTP와 별도 메일 발송 훅은 설정되어 있지 않았습니다. 외부 주소로 가입 확인과 비밀번호 재설정 메일을 보내려면 아래 절차를 완료하세요.
+Google 계정으로 로그인한 뒤 내 설문 목록을 새로고침하고 기존 설문의 응답 결과까지 확인했습니다. 점검 당시 Google 앱은 테스트 상태였습니다.
+
+운영 Supabase에서 사용자 지정 SMTP 활성화와 저장된 설정을 확인했습니다. 발신자 이름은 모아 설문, 서버는 `smtp.gmail.com`, 포트는 `465`이며 같은 사용자에게 다시 보내는 간격은 60초입니다. 발신 주소와 앱 비밀번호는 저장소에 기록하지 않습니다. 설정 저장만으로는 외부 메일 수신을 확인할 수 없으므로 아래 3단계에서 가입 확인과 재설정을 각각 검증합니다.
+
+Gmail은 개인용 메일 서비스이므로 스팸 분류와 발송 제한에 유의합니다. [Google 앱 비밀번호](https://support.google.com/accounts/answer/185833?hl=ko)는 2단계 인증이 필요하며 Google 계정 비밀번호 변경 시 취소됩니다. 발송 인증에 실패하면 전용 계정에서 앱 비밀번호를 새로 발급해 [Supabase SMTP 설정](https://supabase.com/dashboard/project/blhxyoloslthrdpiwfks/auth/smtp)에 교체한 뒤 수신을 다시 확인합니다.
 
 [`email_address_not_authorized`](https://supabase.com/docs/guides/auth/debugging/error-codes)은 기본 발송 서비스의 수신 주소 제한입니다. 재전송으로 해결되지 않습니다. 새 사용자는 Google로 가입할 수 있습니다. 기존 사용자는 다른 주소로 새 계정을 만들면 기존 설문에 접근할 수 없으므로 원래 로그인 방법을 안내합니다.
 
