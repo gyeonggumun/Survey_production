@@ -43,10 +43,15 @@ test('Google 인증을 취소하면 오류 원문과 인증 정보를 지우고 
     status: 302, headers: { location: baseURL + '/auth/google#error=access_denied&error_description=private' },
   }));
   await page.goto('/auth?mode=signup');
-  await googleButton(page).click();
-  await expect(page).toHaveURL(baseURL + '/auth?google=cancelled');
-  await expect(page.getByRole('alert')).toContainText('Google 로그인을 취소했어요');
-  await expect(googleButton(page)).toBeEnabled();
+  // 회원가입에서 시작한 뒤 로그인 화면에서 재시도할 때도 계정 선택을 요청한다.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const authorization = page.waitForRequest('**/auth/v1/authorize*');
+    await googleButton(page).click();
+    expect(new URL((await authorization).url()).searchParams.get('prompt')).toBe('select_account');
+    await expect(page).toHaveURL(baseURL + '/auth?google=cancelled');
+    await expect(page.getByRole('alert')).toContainText('Google 로그인을 취소했어요');
+    await expect(googleButton(page)).toBeEnabled();
+  }
   await page.getByRole('button', { name: '비밀번호를 잊으셨나요?' }).click();
   await expect(googleButton(page)).toHaveCount(0);
 });
@@ -72,6 +77,7 @@ test('Google 로그인은 PKCE를 사용하고 요청한 설문 목록으로 돌
   await googleButton(page).click();
   const params = new URL((await authorization).url()).searchParams;
   expect(params.get('provider')).toBe('google');
+  expect(params.get('prompt')).toBe('select_account');
   expect(params.get('redirect_to')).toBe(baseURL + '/auth/google');
   expect(params.get('code_challenge_method')?.toLowerCase()).toBe('s256');
   await expect(page).toHaveURL(baseURL + '/surveys?filter=draft');
