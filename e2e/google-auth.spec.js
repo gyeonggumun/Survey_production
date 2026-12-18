@@ -24,7 +24,8 @@ test('가입 메일 발송이 제한되면 사용 가능한 가입 방법을 안
     }), { times: 1 });
     await Promise.all([page.waitForResponse('**/auth/v1/settings'), page.goto('/auth?mode=signup')]);
     await expect(googleButton(page)).toHaveCount(google ? 1 : 0);
-    await expect(page.getByText(/Google로 가입하면/)).toHaveCount(google ? 1 : 0);
+    await expect(page.getByText(/확인 메일의 링크를 열면 완료돼요.*Google로 가입하면/)).toHaveCount(google ? 1 : 0);
+    await expect(page.getByRole('alert')).toHaveCount(0);
     await page.getByLabel('이메일', { exact: true }).fill('signup@example.com');
     await page.getByLabel('비밀번호', { exact: true }).fill('Testing!1234');
     await page.getByLabel('비밀번호 확인', { exact: true }).fill('Testing!1234');
